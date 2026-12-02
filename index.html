@@ -46,7 +46,7 @@ ol{padding-left:20px}
   <select id="shorts" title="Shorts"><option value="all">Shorts 포함</option><option value="no">Shorts 제외</option><option value="only">Shorts만</option></select>
   <select id="sort"><option value="views">조회수순</option><option value="likes">좋아요순</option><option value="comments">댓글순</option><option value="new">최신순</option><option value="old">오래된순</option></select>
   <input type="search" id="q" placeholder="제목·채널 검색">
-  <button id="refresh" title="저장된 결과를 버리고 새로 가져옵니다(사용량 약 101 소모)">새로고침</button>
+  <button id="refresh" title="저장된 결과를 버리고 새로 가져옵니다(사용량 약 404 소모)">새로고침</button>
 </div>
 <div id="setup" class="note" style="display:none"></div>
 <div class="meta" id="meta"></div>
@@ -81,20 +81,23 @@ async function yt(path,params){
   throw new Error('YouTube 오류: '+(j.error?.message||r.status))}
 async function liveFetch(mo,region,gen){
   const [y,m]=mo.split('-').map(Number);const iso=d=>d.toISOString().replace(/\.\d{3}Z/,'Z');
-  const s=await yt('search',{part:'id',type:'video',order:'viewCount',maxResults:50,publishedAfter:iso(new Date(Date.UTC(y,m-1,1,-9))),publishedBefore:iso(new Date(Date.UTC(y,m,1,-9))),...(region==='ALL'?{}:{regionCode:region}),...(gen&&gen!=='0'?{videoCategoryId:gen}:{})});
-  const ids=(s.items||[]).map(i=>i.id?.videoId).filter(Boolean);let items=[];
-  if(ids.length){const v=await yt('videos',{part:'snippet,statistics,contentDetails,player',id:ids.join(','),maxWidth:720});const by={};(v.items||[]).forEach(x=>by[x.id]=x);
-    for(const id of ids){const x=by[id];if(!x)continue;const sn=x.snippet||{},st=x.statistics||{},th=sn.thumbnails||{},d=dur8601(x.contentDetails?.duration);
-      items.push({id,title:sn.title||'',channel:sn.channelTitle||'',channelId:sn.channelId||'',thumb:(th.medium||th.high||th.default||{}).url||'',views:+st.viewCount||0,likes:st.likeCount!=null?+st.likeCount:null,comments:st.commentCount!=null?+st.commentCount:null,published:sn.publishedAt||'',duration:d,short:d>0&&d<=(x.player?.embedHeight?180:60)&&(x.player?.embedHeight?+x.player.embedHeight>+x.player.embedWidth:true),url:'https://www.youtube.com/watch?v='+id})}
-    items.sort((a,b)=>b.views-a.views)}
-  return {month:mo,region,fetchedAt:new Date().toISOString(),items}}
+  const n=Math.round((Date.UTC(y,m,1)-Date.UTC(y,m-1,1))/864e5),S=4,DAY=864e5,t0=Date.UTC(y,m-1,1,-9);
+  const ws=[...Array(S).keys()].map(i=>[iso(new Date(t0+Math.round(i*n/S)*DAY)),iso(new Date(t0+Math.round((i+1)*n/S)*DAY))]);
+  const rs=await Promise.all(ws.map(([a,b])=>yt('search',{part:'id',type:'video',order:'viewCount',maxResults:50,publishedAfter:a,publishedBefore:b,...(region==='ALL'?{}:{regionCode:region}),...(gen==='anim'?{q:'animation|cartoon|anime|애니메이션|애니'}:gen&&gen!=='0'?{videoCategoryId:gen}:{})})));
+  const ids=[...new Set(rs.flatMap(s=>(s.items||[]).map(i=>i.id?.videoId).filter(Boolean)))];let items=[];
+  const vs=await Promise.all([...Array(Math.ceil(ids.length/50)).keys()].map(k=>yt('videos',{part:'snippet,statistics,contentDetails,player',id:ids.slice(k*50,k*50+50).join(','),maxWidth:720})));
+  const by={};vs.forEach(v=>(v.items||[]).forEach(x=>by[x.id]=x));
+  for(const id of ids){const x=by[id];if(!x)continue;const sn=x.snippet||{},st=x.statistics||{},th=sn.thumbnails||{},d=dur8601(x.contentDetails?.duration);
+    items.push({id,title:sn.title||'',channel:sn.channelTitle||'',channelId:sn.channelId||'',thumb:(th.medium||th.high||th.default||{}).url||'',views:+st.viewCount||0,likes:st.likeCount!=null?+st.likeCount:null,comments:st.commentCount!=null?+st.commentCount:null,published:sn.publishedAt||'',duration:d,short:d>0&&d<=(x.player?.embedHeight?180:60)&&(x.player?.embedHeight?+x.player.embedHeight>+x.player.embedWidth:true),url:'https://www.youtube.com/watch?v='+id})}
+  items.sort((a,b)=>b.views-a.views);
+  return {month:mo,region,fetchedAt:new Date().toISOString(),items:items.slice(0,50)}}
 async function staticLoad(mo,region,refresh,gen){
-  const lk=`ym3_${mo}_${region}_${gen}`;const fn=`${mo}_${region}${gen==='0'?'':'_g'+gen}`;let ls=null;try{ls=JSON.parse(localStorage[lk]||'null')}catch(e){}
+  const lk=`ym4_${mo}_${region}_${gen}`;const fn=`${mo}_${region}${gen==='0'?'':'_g'+gen}`;let ls=null;try{ls=JSON.parse(localStorage[lk]||'null')}catch(e){}
   const cur=mo===ST.thisMonth;
   if(!refresh){
     if(MAN.months.includes(mo)&&!cur&&MAN.prebuilt.includes(gen)){try{const d=await dec(fn);d.cached=true;return d}catch(e){}}
     if(ls&&!(cur&&Date.now()-Date.parse(ls.fetchedAt)>6*36e5)){ls.cached=true;return ls}}
-  if(!confirm(`${mo.replace('-','년 ')}월 ${ST.regions[region]} ${gen==='0'?'':ST.genres[gen]+' '}목록을 유튜브에서 새로 가져올까요?\n(무료 사용량 약 101 소모, 가져온 결과는 이 브라우저에 저장돼요)`)){
+  if(!confirm(`${mo.replace('-','년 ')}월 ${ST.regions[region]} ${gen==='0'?'':ST.genres[gen]+' '}목록을 유튜브에서 새로 가져올까요?\n(무료 사용량 약 404 소모, 가져온 결과는 이 브라우저에 저장돼요)`)){
     if(ls){ls.cached=true;return ls}throw new Error('가져오기를 취소했어요. 위에서 다른 달·탭을 고르세요.')}
   const d=await liveFetch(mo,region,gen);try{localStorage[lk]=JSON.stringify(d)}catch(e){}return d}
 async function init(){
@@ -165,7 +168,7 @@ function render(metaOnly){
 }
 ['shorts','sort'].forEach(i=>$(i).onchange=()=>render());$('q').oninput=()=>render();
 $('month').onchange=()=>load();$('genre').onchange=()=>load();
-$('refresh').onclick=()=>{if(confirm('새로 가져올까요? 무료 사용량이 약 101 소모돼요.'))load(true)};
+$('refresh').onclick=()=>{if(confirm('새로 가져올까요? 무료 사용량이 약 404 소모돼요.'))load(true)};
 init();
 </script>
 </body>
