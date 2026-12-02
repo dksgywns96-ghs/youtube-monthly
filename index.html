@@ -110,7 +110,7 @@ async function init(){
   let h=list.map(v=>`<option value="${v}">${v.slice(0,4)}년 ${+v.slice(5)}월${ST.cached.includes(v)?' ✓':''}</option>`).join('');
   $('month').innerHTML=h; $('month').value=localStorage.ym_month||(STATIC?MAN.months[0]:ST.thisMonth);
   if(!$('month').value)$('month').value=ST.thisMonth;
-  $('genre').innerHTML=Object.entries(ST.genres).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+  $('genre').innerHTML=['0','anim','10','20'].filter(k=>k in ST.genres).map(k=>`<option value="${k}">${ST.genres[k]}</option>`).join('');
   GEN=localStorage.ym_genre in ST.genres?localStorage.ym_genre:'0';$('genre').value=GEN;
   REG=localStorage.ym_region in ST.regions?localStorage.ym_region:'ALL';
   $('tabs').innerHTML=Object.entries(ST.regions).map(([k,v])=>`<button data-r="${k}">${v}</button>`).join('');
