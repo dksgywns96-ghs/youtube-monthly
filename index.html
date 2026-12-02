@@ -42,6 +42,7 @@ ol{padding-left:20px}
 <div class="tabs" id="tabs"></div>
 <div class="bar">
   <select id="month" title="월 선택"></select>
+  <select id="genre" title="장르"></select>
   <select id="shorts" title="Shorts"><option value="all">Shorts 포함</option><option value="no">Shorts 제외</option><option value="only">Shorts만</option></select>
   <select id="sort"><option value="views">조회수순</option><option value="likes">좋아요순</option><option value="comments">댓글순</option><option value="new">최신순</option><option value="old">오래된순</option></select>
   <input type="search" id="q" placeholder="제목·채널 검색">
@@ -54,7 +55,7 @@ ol{padding-left:20px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-let STATIC=false,MAN=null,REG='ALL',ST=null, DATA=null, DEMO=false;
+let STATIC=false,MAN=null,REG='ALL',GEN='0',ST=null, DATA=null, DEMO=false;
 const fmt=n=>n==null?'-':n>=1e8?(n/1e8).toFixed(1)+'억':n>=1e4?(n/1e4).toFixed(n>=1e5?0:1)+'만':n.toLocaleString();
 const dur=s=>{const m=Math.floor(s/60),x=s%60,h=Math.floor(m/60);return h?`${h}:${String(m%60).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -79,34 +80,36 @@ async function yt(path,params){
   let j={};try{j=await r.json()}catch(e){}const reason=j.error?.errors?.[0]?.reason||'';
   if(/quota|limit/i.test(reason))throw new Error('오늘 쓸 수 있는 무료 사용량을 다 썼어요. 내일 오후 4~5시경(한국시간) 초기화돼요.');
   throw new Error('YouTube 오류: '+(j.error?.message||r.status))}
-async function liveFetch(mo,region){
+async function liveFetch(mo,region,gen){
   const [y,m]=mo.split('-').map(Number);const iso=d=>d.toISOString().replace(/\.\d{3}Z/,'Z');
-  const s=await yt('search',{part:'id',type:'video',order:'viewCount',maxResults:50,publishedAfter:iso(new Date(Date.UTC(y,m-1,1,-9))),publishedBefore:iso(new Date(Date.UTC(y,m,1,-9))),...(region==='ALL'?{}:{regionCode:region})});
+  const s=await yt('search',{part:'id',type:'video',order:'viewCount',maxResults:50,publishedAfter:iso(new Date(Date.UTC(y,m-1,1,-9))),publishedBefore:iso(new Date(Date.UTC(y,m,1,-9))),...(region==='ALL'?{}:{regionCode:region}),...(gen&&gen!=='0'?{videoCategoryId:gen}:{})});
   const ids=(s.items||[]).map(i=>i.id?.videoId).filter(Boolean);let items=[];
   if(ids.length){const v=await yt('videos',{part:'snippet,statistics,contentDetails,player',id:ids.join(','),maxWidth:720});const by={};(v.items||[]).forEach(x=>by[x.id]=x);
     for(const id of ids){const x=by[id];if(!x)continue;const sn=x.snippet||{},st=x.statistics||{},th=sn.thumbnails||{},d=dur8601(x.contentDetails?.duration);
       items.push({id,title:sn.title||'',channel:sn.channelTitle||'',channelId:sn.channelId||'',thumb:(th.medium||th.high||th.default||{}).url||'',views:+st.viewCount||0,likes:st.likeCount!=null?+st.likeCount:null,comments:st.commentCount!=null?+st.commentCount:null,published:sn.publishedAt||'',duration:d,short:d>0&&d<=(x.player?.embedHeight?180:60)&&(x.player?.embedHeight?+x.player.embedHeight>+x.player.embedWidth:true),url:'https://www.youtube.com/watch?v='+id})}
     items.sort((a,b)=>b.views-a.views)}
   return {month:mo,region,fetchedAt:new Date().toISOString(),items}}
-async function staticLoad(mo,region,refresh){
-  const lk=`ym3_${mo}_${region}`;let ls=null;try{ls=JSON.parse(localStorage[lk]||'null')}catch(e){}
+async function staticLoad(mo,region,refresh,gen){
+  const lk=`ym3_${mo}_${region}_${gen}`;const fn=`${mo}_${region}${gen==='0'?'':'_g'+gen}`;let ls=null;try{ls=JSON.parse(localStorage[lk]||'null')}catch(e){}
   const cur=mo===ST.thisMonth;
   if(!refresh){
-    if(MAN.months.includes(mo)&&!cur){try{const d=await dec(`${mo}_${region}`);d.cached=true;return d}catch(e){}}
+    if(MAN.months.includes(mo)&&!cur&&MAN.prebuilt.includes(gen)){try{const d=await dec(fn);d.cached=true;return d}catch(e){}}
     if(ls&&!(cur&&Date.now()-Date.parse(ls.fetchedAt)>6*36e5)){ls.cached=true;return ls}}
-  if(!confirm(`${mo.replace('-','년 ')}월 ${ST.regions[region]} 목록을 유튜브에서 새로 가져올까요?\n(무료 사용량 약 101 소모, 가져온 결과는 이 브라우저에 저장돼요)`)){
+  if(!confirm(`${mo.replace('-','년 ')}월 ${ST.regions[region]} ${gen==='0'?'':ST.genres[gen]+' '}목록을 유튜브에서 새로 가져올까요?\n(무료 사용량 약 101 소모, 가져온 결과는 이 브라우저에 저장돼요)`)){
     if(ls){ls.cached=true;return ls}throw new Error('가져오기를 취소했어요. 위에서 다른 달·탭을 고르세요.')}
-  const d=await liveFetch(mo,region);try{localStorage[lk]=JSON.stringify(d)}catch(e){}return d}
+  const d=await liveFetch(mo,region,gen);try{localStorage[lk]=JSON.stringify(d)}catch(e){}return d}
 async function init(){
   try{const r=await fetch('/api/status');if(!r.ok)throw 0;ST=await r.json()}
   catch(e){STATIC=true;await unlock();MAN=await dec('manifest');
     const t=new Date(Date.now()+9*36e5);
-    ST={hasKey:true,quotaUsed:0,quotaLimit:0,regions:MAN.regions,cached:MAN.months,thisMonth:`${t.getUTCFullYear()}-${String(t.getUTCMonth()+1).padStart(2,'0')}`};}
+    ST={hasKey:true,quotaUsed:0,quotaLimit:0,regions:MAN.regions,genres:MAN.genres,cached:MAN.months,thisMonth:`${t.getUTCFullYear()}-${String(t.getUTCMonth()+1).padStart(2,'0')}`};}
   const [ty,tm]=ST.thisMonth.split('-').map(Number);
   let list=[];for(let i=0;i<36;i++){const d=new Date(ty,tm-1-i,1);list.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)}
   let h=list.map(v=>`<option value="${v}">${v.slice(0,4)}년 ${+v.slice(5)}월${ST.cached.includes(v)?' ✓':''}</option>`).join('');
   $('month').innerHTML=h; $('month').value=localStorage.ym_month||(STATIC?MAN.months[0]:ST.thisMonth);
   if(!$('month').value)$('month').value=ST.thisMonth;
+  $('genre').innerHTML=Object.entries(ST.genres).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+  GEN=localStorage.ym_genre in ST.genres?localStorage.ym_genre:'0';$('genre').value=GEN;
   REG=localStorage.ym_region in ST.regions?localStorage.ym_region:'ALL';
   $('tabs').innerHTML=Object.entries(ST.regions).map(([k,v])=>`<button data-r="${k}">${v}</button>`).join('');
   $('tabs').onclick=e=>{const b=e.target.closest('button');if(b){REG=b.dataset.r;load()}};
@@ -131,12 +134,12 @@ function showSetup(msg){
   $('demo').onclick=()=>{DEMO=true;load()};
 }
 async function load(refresh){
-  localStorage.ym_month=$('month').value;localStorage.ym_region=REG;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.r===REG));
+  localStorage.ym_month=$('month').value;localStorage.ym_region=REG;GEN=$('genre').value;localStorage.ym_genre=GEN;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.r===REG));
   $('list').innerHTML='<div class="empty">불러오는 중... (처음 보는 달은 몇 초 걸려요)</div>';$('meta').textContent='';
-  const p=new URLSearchParams({month:$('month').value,region:REG});
+  const p=new URLSearchParams({month:$('month').value,region:REG,genre:GEN});
   if(refresh)p.set('refresh','1'); if(DEMO)p.set('demo','1');
   let r,j;
-  if(STATIC){try{j=await staticLoad($('month').value,REG,refresh);r={ok:true}}catch(e){r={ok:false};j={message:e.message}}}
+  if(STATIC){try{j=await staticLoad($('month').value,REG,refresh,GEN);r={ok:true}}catch(e){r={ok:false};j={message:e.message}}}
   else{r=await fetch('/api/videos?'+p);j=await r.json()}
   if(!r.ok){DATA=null;$('list').innerHTML=`<div class="empty">⚠ ${esc(j.message||'오류')}</div>`;
     if(j.error==='needs_key'||j.error==='bad_key'||j.error==='not_enabled')showSetup(j.message);refreshStatus();return}
@@ -162,12 +165,12 @@ function render(metaOnly){
    <div class="stats"><span>👁 <b>${fmt(x.views)}</b></span><span>👍 ${fmt(x.likes)}</span><span>💬 ${fmt(x.comments)}</span></div></div></div>`).join(''):'<div class="empty">조건에 맞는 영상이 없어요.</div>';
 }
 ['shorts','sort'].forEach(i=>$(i).onchange=()=>render());$('q').oninput=()=>render();
-$('month').onchange=()=>load();
+$('month').onchange=()=>load();$('genre').onchange=()=>load();
 $('refresh').onclick=()=>{if(confirm('새로 가져올까요? 무료 사용량이 약 101 소모돼요.'))load(true)};
 $('csv').onclick=()=>{if(!DATA||DEMO&&!DATA.demo)return;
   if(STATIC){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';const rows=[['순위','제목','채널','조회수','좋아요','댓글수','업로드일','길이(초)','Shorts','링크']].concat(DATA.items.map((x,i)=>[i+1,q(x.title),q(x.channel),x.views,x.likes??'',x.comments??'',x.published.slice(0,10),x.duration,x.short?'Y':'',x.url]));
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.join(',')).join('\n')],{type:'text/csv;charset=utf-8'}));a.download=`youtube_${$('month').value}_${REG}.csv`;a.click();return}
-  const p=new URLSearchParams({month:$('month').value,region:REG});if(DEMO)p.set('demo','1');location.href='/api/csv?'+p};
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.join(',')).join('\n')],{type:'text/csv;charset=utf-8'}));a.download=`youtube_${$('month').value}_${REG}${GEN==='0'?'':'_g'+GEN}.csv`;a.click();return}
+  const p=new URLSearchParams({month:$('month').value,region:REG,genre:GEN});if(DEMO)p.set('demo','1');location.href='/api/csv?'+p};
 init();
 </script>
 </body>
