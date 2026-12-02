@@ -63,10 +63,10 @@ let CK=null,APIKEY='',META=null;
 const b64=s=>Uint8Array.from(atob(s.trim()),c=>c.charCodeAt(0));
 async function deriveKey(pw){const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(META.salt),iterations:META.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt'])}
-async function dec(name){const r=await fetch(`data/${name}.enc`);if(!r.ok)throw new Error('missing');const b=b64(await r.text());
+async function dec(name){const r=await fetch(`data/${name}.enc`,{cache:'no-cache'});if(!r.ok)throw new Error('missing');const b=b64(await r.text());
   const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},CK,b.slice(12));return JSON.parse(new TextDecoder().decode(p))}
 async function unlock(){
-  META=await (await fetch('data/meta.json')).json();
+  META=await (await fetch('data/meta.json',{cache:'no-cache'})).json();
   const tryPw=async pw=>{try{CK=await deriveKey(pw);APIKEY=(await dec('secret')).k;sessionStorage.ym_pw=pw;return true}catch(e){return false}};
   if(sessionStorage.ym_pw&&await tryPw(sessionStorage.ym_pw))return;
   $('lock').style.display='flex';$('pw').focus();
