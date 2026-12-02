@@ -46,7 +46,6 @@ ol{padding-left:20px}
   <select id="shorts" title="Shorts"><option value="all">Shorts 포함</option><option value="no">Shorts 제외</option><option value="only">Shorts만</option></select>
   <select id="sort"><option value="views">조회수순</option><option value="likes">좋아요순</option><option value="comments">댓글순</option><option value="new">최신순</option><option value="old">오래된순</option></select>
   <input type="search" id="q" placeholder="제목·채널 검색">
-  <button id="csv">CSV 받기</button>
   <button id="refresh" title="저장된 결과를 버리고 새로 가져옵니다(사용량 약 101 소모)">새로고침</button>
 </div>
 <div id="setup" class="note" style="display:none"></div>
@@ -167,10 +166,6 @@ function render(metaOnly){
 ['shorts','sort'].forEach(i=>$(i).onchange=()=>render());$('q').oninput=()=>render();
 $('month').onchange=()=>load();$('genre').onchange=()=>load();
 $('refresh').onclick=()=>{if(confirm('새로 가져올까요? 무료 사용량이 약 101 소모돼요.'))load(true)};
-$('csv').onclick=()=>{if(!DATA||DEMO&&!DATA.demo)return;
-  if(STATIC){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';const rows=[['순위','제목','채널','조회수','좋아요','댓글수','업로드일','길이(초)','Shorts','링크']].concat(DATA.items.map((x,i)=>[i+1,q(x.title),q(x.channel),x.views,x.likes??'',x.comments??'',x.published.slice(0,10),x.duration,x.short?'Y':'',x.url]));
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.join(',')).join('\n')],{type:'text/csv;charset=utf-8'}));a.download=`youtube_${$('month').value}_${REG}${GEN==='0'?'':'_g'+GEN}.csv`;a.click();return}
-  const p=new URLSearchParams({month:$('month').value,region:REG,genre:GEN});if(DEMO)p.set('demo','1');location.href='/api/csv?'+p};
 init();
 </script>
 </body>
