@@ -83,13 +83,13 @@ async function liveFetch(mo,region){
   const [y,m]=mo.split('-').map(Number);const iso=d=>d.toISOString().replace(/\.\d{3}Z/,'Z');
   const s=await yt('search',{part:'id',type:'video',order:'viewCount',maxResults:50,publishedAfter:iso(new Date(Date.UTC(y,m-1,1,-9))),publishedBefore:iso(new Date(Date.UTC(y,m,1,-9))),...(region==='ALL'?{}:{regionCode:region})});
   const ids=(s.items||[]).map(i=>i.id?.videoId).filter(Boolean);let items=[];
-  if(ids.length){const v=await yt('videos',{part:'snippet,statistics,contentDetails',id:ids.join(',')});const by={};(v.items||[]).forEach(x=>by[x.id]=x);
+  if(ids.length){const v=await yt('videos',{part:'snippet,statistics,contentDetails,player',id:ids.join(','),maxWidth:720});const by={};(v.items||[]).forEach(x=>by[x.id]=x);
     for(const id of ids){const x=by[id];if(!x)continue;const sn=x.snippet||{},st=x.statistics||{},th=sn.thumbnails||{},d=dur8601(x.contentDetails?.duration);
-      items.push({id,title:sn.title||'',channel:sn.channelTitle||'',channelId:sn.channelId||'',thumb:(th.medium||th.high||th.default||{}).url||'',views:+st.viewCount||0,likes:st.likeCount!=null?+st.likeCount:null,comments:st.commentCount!=null?+st.commentCount:null,published:sn.publishedAt||'',duration:d,short:d>0&&d<=60,url:'https://www.youtube.com/watch?v='+id})}
+      items.push({id,title:sn.title||'',channel:sn.channelTitle||'',channelId:sn.channelId||'',thumb:(th.medium||th.high||th.default||{}).url||'',views:+st.viewCount||0,likes:st.likeCount!=null?+st.likeCount:null,comments:st.commentCount!=null?+st.commentCount:null,published:sn.publishedAt||'',duration:d,short:d>0&&d<=(x.player?.embedHeight?180:60)&&(x.player?.embedHeight?+x.player.embedHeight>+x.player.embedWidth:true),url:'https://www.youtube.com/watch?v='+id})}
     items.sort((a,b)=>b.views-a.views)}
   return {month:mo,region,fetchedAt:new Date().toISOString(),items}}
 async function staticLoad(mo,region,refresh){
-  const lk=`ym2_${mo}_${region}`;let ls=null;try{ls=JSON.parse(localStorage[lk]||'null')}catch(e){}
+  const lk=`ym3_${mo}_${region}`;let ls=null;try{ls=JSON.parse(localStorage[lk]||'null')}catch(e){}
   const cur=mo===ST.thisMonth;
   if(!refresh){
     if(MAN.months.includes(mo)&&!cur){try{const d=await dec(`${mo}_${region}`);d.cached=true;return d}catch(e){}}
