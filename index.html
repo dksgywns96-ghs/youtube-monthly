@@ -358,7 +358,7 @@ function render(metaOnly){
   $('list').innerHTML=a.length?`<div class="board"><div class="head"><span class="rank">순위</span><span></span><span>영상</span><span class="right">조회수</span><span class="right likes">좋아요</span></div>`+a.map(x=>`<div class="row"><span class="rank">${x.rank}</span>
    <a class="tlink" href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${x.thumb?`<img class="thumb lg${x.short?' v':''}" loading="lazy" src="${esc(x.thumb)}" alt="">`:`<span class="thumb lg${x.short?' v':''}"></span>`}</a>
    <div style="min-width:0"><div class="title"><a href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${esc(x.title)}</a></div>
-   <div class="sub">${xrBadge(x.id)}${x.short?'<span class="badge gray">Shorts</span>':'<span class="badge gray">롱폼</span>'} ${esc(x.channel)} · ${x.published.slice(0,10)} · ${dur(x.duration)} · 댓글 <span class="num">${fmt(x.comments)}</span> · <a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>
+   <div class="sub">${DATA.team&&DATA.team.includes(x.id)?'<span class="badge new">우리 팀</span> ':''}${xrBadge(x.id)}${x.short?'<span class="badge gray">Shorts</span>':'<span class="badge gray">롱폼</span>'} ${esc(x.channel)} · ${x.published.slice(0,10)} · ${dur(x.duration)} · 댓글 <span class="num">${fmt(x.comments)}</span> · <a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>
    <span class="big">${fmt(x.views)}</span><span class="right num likes">${fmt(x.likes)}</span></div>`).join('')+'</div>':'<div class="empty">조건에 맞는 영상이 없어요.</div>';
 }
 ['shorts','sort'].forEach(i=>$(i).onchange=()=>render());

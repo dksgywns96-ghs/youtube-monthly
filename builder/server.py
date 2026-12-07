@@ -333,14 +333,19 @@ def REF_IDS():
     return {c["id"] for c in ref_channels()}
 
 
+def TEAM_IDS():
+    return {c["id"] for c in ref_channels() if c.get("team")}
+
+
 def ref_channels():
     try:
         with open(REF_FILE, encoding="utf-8") as f:
             chs = json.load(f).get("channels", [])
     except (OSError, ValueError):
         return []
-    return [c for c in chs if str(c.get("id", "")).startswith("UC") and not c.get("team") and not c.get("kids")
-            and c.get("type") in REF_TYPES]
+    # 우리 팀 채널도 넣음(2026-12-07 사용자 지시 · 영감 · 영상 조사용 · 순위 규칙은 같아 조회수가 높아야 Top 100)
+    return [c for c in chs if str(c.get("id", "")).startswith("UC") and not c.get("kids")
+            and (c.get("team") or c.get("type") in REF_TYPES)]
 
 
 def ref_uploads(month):
@@ -505,7 +510,8 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
             "searched": len(wins),  # 이번에 검색한 구간 수
             "items": items[:TOP_N],
             "src": {"search": n_search, "extra": len(extra), "pool": len(ids) - n_search - len(extra)},  # 후보 출처(개수)
-            **({"ref": [z["id"] for z in items[:TOP_N] if z["channelId"] in REF_IDS()]} if EXTRA else {}),  # Top 100 중 기준 채널 영상
+            **({"ref": [z["id"] for z in items[:TOP_N] if z["channelId"] in REF_IDS()],  # Top 100 중 기준 채널 영상
+                "team": [z["id"] for z in items[:TOP_N] if z["channelId"] in TEAM_IDS()]} if EXTRA else {}),  # 그중 우리 팀 영상
             # 조회수 확인을 못 한 후보도 다음에 다시 확인하도록 남김
             "pool": [z["id"] for z in items[:300]] + ([v for v in ids if v not in checked] if err else []),
             **({"partial": True} if err else {})}
