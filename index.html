@@ -81,8 +81,8 @@ async function yt(path,params){
   throw new Error('YouTube 오류: '+(j.error?.message||r.status))}
 async function liveFetch(mo,region,gen){
   const [y,m]=mo.split('-').map(Number);const iso=d=>d.toISOString().replace(/\.\d{3}Z/,'Z');
-  const n=Math.round((Date.UTC(y,m,1)-Date.UTC(y,m-1,1))/864e5),S=4,DAY=864e5,t0=Date.UTC(y,m-1,1,-9);
-  const ws=[...Array(S).keys()].map(i=>[iso(new Date(t0+Math.round(i*n/S)*DAY)),iso(new Date(t0+Math.round((i+1)*n/S)*DAY))]);
+  const S=4,t0=Date.UTC(y,m-1,1,-9),t1=Math.min(Date.UTC(y,m,1,-9),Date.now()-6e4),sp=(t1-t0)/S;// 진행 중인 달은 지금까지만 나눔(미래 날짜는 유튜브가 거부)
+  const ws=[...Array(S).keys()].map(i=>[iso(new Date(Math.floor((t0+i*sp)/1e3)*1e3)),iso(new Date(Math.floor((t0+(i+1)*sp)/1e3)*1e3))]);
   const rs=await Promise.all(ws.map(([a,b])=>yt('search',{part:'id',type:'video',order:'viewCount',maxResults:50,publishedAfter:a,publishedBefore:b,...(region==='ALL'?{}:{regionCode:region}),...(gen==='anim'?{q:'animation|cartoon|anime|애니메이션|애니'}:gen&&gen!=='0'?{videoCategoryId:gen}:{})})));
   const ids=[...new Set(rs.flatMap(s=>(s.items||[]).map(i=>i.id?.videoId).filter(Boolean)))];let items=[];
   const vs=await Promise.all([...Array(Math.ceil(ids.length/50)).keys()].map(k=>yt('videos',{part:'snippet,statistics,contentDetails,player',id:ids.slice(k*50,k*50+50).join(','),maxWidth:720})));
