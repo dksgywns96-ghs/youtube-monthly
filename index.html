@@ -89,7 +89,8 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 @media (max-width:640px){.wrap{padding:0 16px 48px}.ph h1{font-size:19px}.board .head,.board .row{padding:9px 12px;gap:8px}.thumb.lg{width:112px;height:63px}.thumb.lg.v{width:54px;height:96px}}
 
 /* ---------- 월별 인기 영상 전용 ---------- */
-.sitenav{position:relative;z-index:10;display:flex;gap:6px;max-width:960px;margin:0 auto;padding:12px 16px 0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.sitenav{position:relative;z-index:10;display:flex;gap:6px;max-width:1400px;margin:0 auto;padding:12px 24px 0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+@media (max-width:640px){.sitenav{padding:12px 16px 0}} /* 2026-12-07 넓힘: 본문(.wrap 1,400 · 좌우 24 · 휴대폰 16)과 맞춤 */
 .sitenav::-webkit-scrollbar{display:none}
 .sitenav a{flex:0 0 auto;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-size:14px;white-space:nowrap}
 .sitenav a.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
