@@ -106,8 +106,6 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .board .sub a{color:var(--accent);text-decoration:none}
 .board a.tlink{display:block}
 .badge.xr{background:var(--accent-bg);color:var(--accent)}
-#fchips .sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
-#catsel{max-width:100%}
 #setup{margin:0 0 12px}#setup ol{padding-left:20px;margin:8px 0}#setup summary{cursor:pointer;color:var(--accent)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}.modal.on{display:flex}
 .mbox{position:relative;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-lg);width:min(640px,100%);max-height:92vh;overflow:auto}
@@ -205,7 +203,7 @@ window.trendLock=async function(verify){
 <div class="bar">
   <select id="region" aria-label="나라" title="나라"></select>
   <select id="month" title="월 선택"></select>
-  <select id="genre" title="장르"></select>
+  <select id="genre" aria-label="카테고리" title="카테고리"></select>
   <select id="shorts" title="Shorts"><option value="all">Shorts 포함</option><option value="no">Shorts 제외</option><option value="only">Shorts만</option></select>
   <select id="sort"><option value="views">조회수순</option><option value="likes">좋아요순</option><option value="comments">댓글순</option><option value="new">최신순</option><option value="old">오래된순</option></select>
   <input type="search" id="q" placeholder="제목·채널 검색">
@@ -252,11 +250,22 @@ async function loadCross(){const mo=$('month').value,gen=GEN,me=REG,key=`${mo}|$
   Object.values(XR).forEach(v=>v.sort((a,b)=>a[1]-b[1]));render()}
 function xrBadge(id){const v=XR[id];if(!v)return'';const t=v.slice(0,2).map(([r,n])=>`${ST.regions[r]} ${n}위`).join(' · ');
   return `<span class="badge xr" title="${esc(v.map(([r,n])=>ST.regions[r]+' '+n+'위').join(', '))}">${t}${v.length>2?` 외 ${v.length-2}곳`:''}</span> `}
-function renderChips(){const it=DATA?DATA.items:[];const cnt={};it.forEach(x=>{if(x.cat)cnt[x.cat]=(cnt[x.cat]||0)+1});
-  const cats=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);if(CAT&&!cnt[CAT])CAT='';
+// 카테고리 선택칸 하나: 따로 모은 목록(모든 카테고리 · 애니메이션 TOP 100 · 게임 TOP 100) + '전체' 목록을 YouTube 카테고리로 거르기
+let GENS=['0'],ZERO=null;// ZERO: 지금 달·나라 '전체' 목록의 카테고리별 개수
+const catCount=it=>{const c={};it.forEach(x=>{if(x.cat)c[x.cat]=(c[x.cat]||0)+1});return c};
+function fillCat(){const s=$('genre');if(!s||!ST)return;const zk=`${$('month').value}|${REG}`;
+  if(GEN==='0'&&DATA&&!DATA.demo)ZERO={key:zk,cnt:catCount(DATA.items)};
+  const cnt=ZERO&&ZERO.key===zk?ZERO.cnt:null;if(cnt&&CAT&&!cnt[CAT])CAT='';
+  const cats=cnt?Object.entries(cnt).sort((a,b)=>b[1]-a[1]):[];
+  const h=GENS.map(k=>`<option value="g:${k}">${k==='0'?'모든 카테고리':esc(ST.genres[k])+' TOP 100'}</option>`).join('')
+   +(cats.length?'<optgroup label="모든 카테고리에서 거르기">'+cats.map(([k,n])=>`<option value="c:${k}">${esc(catName(k))} (${n})</option>`).join('')+'</optgroup>':'');
+  if(s.dataset.h!==h){s.innerHTML=h;s.dataset.h=h}s.value=CAT?`c:${CAT}`:`g:${GEN}`;localStorage.ym_cat=CAT}
+async function zeroCounts(){// 애니·게임 목록을 볼 때도 '전체' 목록 카테고리 개수를 보여 주려고(공개판: 이미 만든 목록만 읽음 · 사용량 없음)
+  const mo=$('month').value,r=REG,zk=`${mo}|${r}`;if(!STATIC||GEN==='0'||ZERO&&ZERO.key===zk)return;
+  try{const d=await staticLoad(mo,r,'0');if(`${$('month').value}|${REG}`===zk){ZERO={key:zk,cnt:catCount(d.items)};fillCat()}}catch(e){}}
+function renderChips(){fillCat();
   const c=(on,attr,label)=>`<button class="chip${on?' on':''}" ${attr}>${label}</button>`;
-  $('fchips').innerHTML=c(!LEN,'data-len=""','모든 길이')+Object.entries(LENS).map(([k,[n]])=>c(LEN===k,`data-len="${k}"`,n)).join('')
-   +(cats.length?'<span class="sep"></span><select id="catsel" aria-label="카테고리" title="카테고리"><option value="">모든 카테고리</option>'+cats.map(([k,n])=>`<option value="${k}"${CAT===k?' selected':''}>${esc(catName(k))} (${n})</option>`).join('')+'</select>':'')}
+  $('fchips').innerHTML=c(!LEN,'data-len=""','모든 길이')+Object.entries(LENS).map(([k,[n]])=>c(LEN===k,`data-len="${k}"`,n)).join('')}
 function summary(){const it=DATA.items;if(!it.length)return'';const p=[];
   const cnt={};it.forEach(x=>{if(x.cat)cnt[x.cat]=(cnt[x.cat]||0)+1});const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];
   const sh=`Shorts ${it.filter(x=>x.short).length}개`;
@@ -293,8 +302,8 @@ async function init(){
   let h=list.map(v=>`<option value="${v}">${v.slice(0,4)}년 ${+v.slice(5)}월${ST.cached.includes(v)?' ✓':''}</option>`).join('');
   $('month').innerHTML=h; $('month').value=localStorage.ym_month||(STATIC?MAN.months[0]:ST.thisMonth);
   if(!$('month').value)$('month').value=STATIC?MAN.months[0]:ST.thisMonth;
-  $('genre').innerHTML=['0','anim','10','20'].filter(k=>k in ST.genres&&(!STATIC||MAN.prebuilt.includes(k))).map(k=>`<option value="${k}">${ST.genres[k]}</option>`).join('');
-  GEN=localStorage.ym_genre in ST.genres&&(!STATIC||MAN.prebuilt.includes(localStorage.ym_genre))?localStorage.ym_genre:'0';$('genre').value=GEN;
+  GENS=['0','anim','20','10'].filter(k=>k in ST.genres&&(!STATIC||MAN.prebuilt.includes(k)));
+  GEN=GENS.includes(localStorage.ym_genre)?localStorage.ym_genre:'0';CAT=GEN==='0'&&localStorage.ym_cat||'';fillCat();
   REG=localStorage.ym_region in ST.regions?localStorage.ym_region:'ALL';
   $('region').innerHTML=Object.entries(ST.regions).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');
   $('region').value=REG;$('region').onchange=e=>{REG=e.target.value;load()};
@@ -320,7 +329,7 @@ function showSetup(msg){
   $('demo').onclick=()=>{DEMO=true;load()};
 }
 async function load(refresh){
-  localStorage.ym_month=$('month').value;localStorage.ym_region=REG;GEN=$('genre').value;localStorage.ym_genre=GEN;$('region').value=REG;showHead();
+  localStorage.ym_month=$('month').value;localStorage.ym_region=REG;localStorage.ym_genre=GEN;$('region').value=REG;showHead();
   $('list').innerHTML='<div class="empty">불러오는 중... (처음 보는 달은 몇 초 걸려요)</div>';$('meta').textContent='';
   const p=new URLSearchParams({month:$('month').value,region:REG,genre:GEN});
   if(refresh)p.set('refresh','1'); if(DEMO)p.set('demo','1');
@@ -329,7 +338,7 @@ async function load(refresh){
   else{r=await fetch('api/videos?'+p);j=await r.json()}
   if(!r.ok){DATA=null;if(j.error==='quota')QOUT=true;$('list').innerHTML=`<div class="note err">${esc(j.message||'오류')}</div>`;
     if(j.error==='needs_key'||j.error==='bad_key'||j.error==='not_enabled')showSetup(j.message);refreshStatus();return}
-  DATA=j;render();refreshStatus();loadCross();
+  DATA=j;render();refreshStatus();loadCross();zeroCounts();
 }
 async function refreshStatus(){if(STATIC){showQuota();if(DATA)render(true);return}ST=await (await fetch('api/status?region='+REG)).json();
   const cur=$('month').value;[...$('month').options].forEach(o=>{const base=o.textContent.replace(' ✓','');o.textContent=base+(ST.cached.includes(o.value)?' ✓':'')});$('month').value=cur;showQuota();
@@ -354,8 +363,10 @@ function render(metaOnly){
 }
 ['shorts','sort'].forEach(i=>$(i).onchange=()=>render());
 $('fchips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;if('len' in b.dataset)LEN=b.dataset.len;render()};
-$('fchips').onchange=e=>{if(e.target.id!=='catsel')return;CAT=e.target.value;render();const s=$('catsel');if(s)s.focus()};$('q').oninput=()=>render();
-$('month').onchange=()=>load();$('genre').onchange=()=>load();
+$('q').oninput=()=>render();
+$('month').onchange=()=>load();
+$('genre').onchange=e=>{const v=e.target.value,g=v[0]==='c'?'0':v.slice(2);CAT=v[0]==='c'?v.slice(2):'';
+  if(g!==GEN){GEN=g;load()}else render()};
 // ---------- 영상 상세 팝업 ----------
 $('list').addEventListener('click',e=>{const a=e.target.closest('[data-i]');if(!a||e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();openDetail(a.dataset.i)});
 function closeDetail(){$('modal').classList.remove('on');$('mcontent').innerHTML='';document.body.style.overflow=''}
