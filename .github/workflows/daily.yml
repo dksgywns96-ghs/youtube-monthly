@@ -1,0 +1,35 @@
+# 매일 자동 갱신: 유튜브 하루 사용량이 초기화된 뒤(한국시간 오후 5시 40분쯤) 이번 달 목록을 새로 만들고,
+# 아직 없는 지난달 목록을 한도 안에서 채운 뒤 암호화해서 올린다. 사이트에는 API 키가 들어가지 않는다.
+# 필요한 비밀값(Settings → Secrets and variables → Actions): YOUTUBE_API_KEY, SITE_PASSWORD
+name: daily-build
+on:
+  schedule:
+    - cron: "40 8 * * *"   # UTC 08:40 = 한국 17:40
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: daily-build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 목록 만들기
+        working-directory: builder
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          SITE_DIR: ..
+          MAX_UNITS: "9000"
+        run: python3 build_site.py 6
+      - name: 올리기
+        run: |
+          git config user.name "youtube-monthly"
+          git config user.email "noreply@users.noreply.github.com"
+          git add -A data search_terms.json
+          if git diff --cached --quiet; then echo "바뀐 내용 없음"; exit 0; fi
+          git commit -m "자동 갱신 $(TZ=Asia/Seoul date +'%F %H:%M')"
+          git pull --rebase origin main && git push origin main

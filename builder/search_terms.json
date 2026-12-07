@@ -1,0 +1,19 @@
+{
+  "_설명": "유튜브 검색은 검색어 없이 조회수순으로 찾으면 인기 영상 일부를 빼먹음. 그래서 구간마다 '검색어 없음' 1번 + 아래 묶음 중 하나로 1번 더 찾고, 새로 가져올 때마다 묶음을 돌아가며 씀. 한 번 찾은 영상은 기억해 두므로 새로고침할수록 목록이 채워짐. 묶음은 지금까지 인기 영상 제목·태그와 실제 검색 테스트(2026-12-07)를 바탕으로 정함. 각 묶음은 단어를 |(또는)로 이은 것. tune_terms.py 를 실행하면 cache/_term_stats.json 의 적중 기록으로 순서를 다시 정함.",
+  "common": [
+    {"name": "사람·관계", "q": "dad|mom|wife|husband|friend|teacher|school|prank|surprise|kind|help"},
+    {"name": "귀여움·가족", "q": "funny|cute|kids|baby|girl|boy|dog|cat|family|love"},
+    {"name": "밈·코미디", "q": "memes|comedy|skit|viral|trending|relatable|wow|unc|revenge|villain"},
+    {"name": "게임·스포츠·기술", "q": "gta|roblox|minecraft|football|trailer|iphone|phone|camera|game|mrbeast"},
+    {"name": "어린이·배우기", "q": "kids|learn|classroom|drawing|art|diy|easy|how|ai|asmr"},
+    {"name": "시즌·선물", "q": "christmas|winter|snow|gift|giftideas|santa|holiday|halloween|year|birthday"},
+    {"name": "음악·공연", "q": "official|mv|music|song|dance|live|challenge|cover|concert|performance"}
+  ],
+  "regions": {
+    "KR": [{"name": "한국어", "q": "웃긴|레전드|역대급|아기|강아지|고양이|먹방|챌린지|댄스|브이로그"}],
+    "JP": [{"name": "일본어", "q": "猫|犬|赤ちゃん|料理|おもしろ|ダンス|切り抜き|ショート|検証|ドッキリ"}],
+    "ID": [{"name": "인도네시아어", "q": "anak|lucu|bayi|kucing|cewek|masak|viral|kocak|prank|keluarga"}],
+    "MX": [{"name": "스페인어", "q": "perro|gato|bebé|familia|humor|chistoso|vecinos|reto|broma|amigos"}],
+    "IN": [{"name": "인도", "q": "comedy|funny|bhai|papa|school|india|शॉर्ट्स|कॉमेडी|मजेदार|viral"}]
+  }
+}

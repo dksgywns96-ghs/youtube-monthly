@@ -70,22 +70,20 @@ ol{padding-left:20px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const QL=10000;let QOUT=false;// 하루 무료 한도. 구글은 실제 사용량을 알려주지 않아 이 사이트에서 쓴 양을 직접 셈(추정치)
-const ptDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(new Date());
+const QL=10000;let QOUT=false;// 하루 무료 한도(내 컴퓨터 앱 기준, 서버가 쓴 양을 셈)
 const resetH=()=>/PDT/.test(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',timeZoneName:'short'}).format(new Date()))?4:5;
-function lq(){let q={};try{q=JSON.parse(localStorage.ym_q||'{}')}catch(e){}return q.day===ptDay()?q:{day:ptDay(),used:0}}
-function lqAdd(n,out){const q=lq();q.used+=n;if(out)q.out=1;try{localStorage.ym_q=JSON.stringify(q)}catch(e){}showQuota()}
-function showQuota(){const el=$('quota');if(!el||!ST)return;let used,who;
-  if(STATIC){const q=lq();used=q.used;if(q.out)QOUT=true;who='이 브라우저에서 쓴 양'}else{used=ST.quotaUsed||0;who='이 컴퓨터 앱에서 쓴 양'}
-  const pct=QOUT?100:Math.min(100,used/QL*100),h=resetH();el.classList.toggle('hi',pct>=80);
-  el.title=`${who}이에요(추정치). 공개 사이트와 내 컴퓨터 앱은 같은 하루 한도 ${QL.toLocaleString()}을 나눠 써요. 새 달·탭 하나를 가져오면 약 800(애니메이션은 400) 소모. 매일 한국시간 오후 ${h}시 초기화.`;
+function showQuota(){const el=$('quota');if(!el||!ST)return;
+  if(STATIC){const b=MAN&&MAN.built;el.title='공개 사이트는 보기 전용이에요. 목록은 매일 자동으로 새로 만들어 올려요(이번 달 포함).';
+    el.innerHTML=b?`자동 갱신 <b>${new Date(b).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</b>`:'';return}
+  const used=ST.quotaUsed||0,pct=QOUT?100:Math.min(100,used/QL*100),h=resetH();el.classList.toggle('hi',pct>=80);
+  el.title=`이 컴퓨터 앱에서 쓴 양이에요(추정치). 매일 자동 갱신과 같은 하루 한도 ${QL.toLocaleString()}을 나눠 써요. 새 달·탭 하나를 가져오면 약 800(애니메이션은 400) 소모. 매일 한국시간 오후 ${h}시 초기화.`;
   el.innerHTML=QOUT?`오늘 사용량 <b>소진</b><span class="qbar"><i style="width:100%"></i></span>오후 ${h}시 초기화`:`오늘 사용량 <b>${used.toLocaleString()}</b> / ${QL.toLocaleString()}<span class="qbar"><i style="width:${pct}%"></i></span>오후 ${h}시 초기화`}
 let STATIC=false,MAN=null,REG='ALL',GEN='0',ST=null, DATA=null, DEMO=false;
 const fmt=n=>n==null?'-':n>=1e8?(n/1e8).toFixed(1)+'억':n>=1e4?(n/1e4).toFixed(n>=1e5?0:1)+'만':n.toLocaleString();
 const dur=s=>{const m=Math.floor(s/60),x=s%60,h=Math.floor(m/60);return h?`${h}:${String(m%60).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-let CK=null,APIKEY='',META=null;
+let CK=null,META=null;
 const b64=s=>Uint8Array.from(atob(s.trim()),c=>c.charCodeAt(0));
 async function deriveKey(pw){const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(META.salt),iterations:META.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt'])}
@@ -93,67 +91,33 @@ async function dec(name){const r=await fetch(`data/${name}.enc`,{cache:'no-cache
   const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},CK,b.slice(12));return JSON.parse(new TextDecoder().decode(p))}
 async function unlock(){
   META=await (await fetch('data/meta.json',{cache:'no-cache'})).json();
-  const tryPw=async pw=>{try{CK=await deriveKey(pw);APIKEY=(await dec('secret')).k;sessionStorage.ym_pw=pw;return true}catch(e){return false}};
+  const tryPw=async pw=>{try{CK=await deriveKey(pw);MAN=await dec('manifest');sessionStorage.ym_pw=pw;return true}catch(e){return false}};
   if(sessionStorage.ym_pw&&await tryPw(sessionStorage.ym_pw))return;
   $('lock').style.display='flex';$('pw').focus();
   await new Promise(res=>{$('lockf').onsubmit=async e=>{e.preventDefault();$('lockmsg').textContent='확인 중...';
     if(await tryPw($('pw').value)){$('lock').style.display='none';res()}else $('lockmsg').textContent='⚠ 비밀번호가 맞지 않아요.'}})}
-const dur8601=s=>{const m=/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(s||'');if(!m)return 0;const[d,h,mi,x]=m.slice(1).map(v=>+v||0);return d*86400+h*3600+mi*60+x};
-async function yt(path,params){
-  const r=await fetch(`https://www.googleapis.com/youtube/v3/${path}?`+new URLSearchParams({...params,key:APIKEY}));
-  if(r.ok){lqAdd(path==='search'?100:1);return r.json()}
-  let j={};try{j=await r.json()}catch(e){}const reason=j.error?.errors?.[0]?.reason||'';
-  if(/quota|limit/i.test(reason)){lqAdd(0,true);throw new Error('오늘 쓸 수 있는 무료 사용량을 다 썼어요. 내일 오후 4~5시경(한국시간) 초기화돼요.')}
-  throw new Error('YouTube 오류: '+(j.error?.message||r.status))}
-async function liveFetch(mo,region,gen,pool=[]){
-  const [y,m]=mo.split('-').map(Number);const iso=d=>d.toISOString().replace(/\.\d{3}Z/,'Z');
-  const S=4,t0=Date.UTC(y,m-1,1,-9),t1=Math.min(Date.UTC(y,m,1,-9),Date.now()-6e4),sp=(t1-t0)/S;// 진행 중인 달은 지금까지만 나눔(미래 날짜는 유튜브가 거부)
-  const ws=[...Array(S).keys()].map(i=>[iso(new Date(Math.floor((t0+i*sp)/1e3)*1e3)),iso(new Date(Math.floor((t0+(i+1)*sp)/1e3)*1e3))]);
-  let T={};try{T=await (await fetch('search_terms.json',{cache:'no-cache'})).json()}catch(e){}// 검색어 묶음(search_terms.json)
-  const RG=(T.regions||{})[region]||[],CG=T.common||[{name:'기본',q:'funny|cute|kids|baby|girl|boy|dog|cat|family|love'}],off=Math.floor(Math.random()*CG.length);
-  const G=ws.map((w,i)=>i<RG.length?RG[i]:CG[(off+i)%CG.length]);// 나라 탭은 그 나라 말 묶음을 항상, 나머지는 가져올 때마다 다른 공통 묶음
-  // 하나가 실패(사용량 소진 등)해도 이미 받은 결과는 버리지 않음
-  const rs0=await Promise.allSettled(ws.flatMap(([a,b],wi)=>(gen==='anim'?[null]:[null,G[wi].q]).map(ex=>yt('search',{part:'id',type:'video',order:'viewCount',maxResults:50,publishedAfter:a,publishedBefore:b,...(region==='ALL'?{}:{regionCode:region}),...(gen==='anim'?{q:'animation|cartoon|anime|애니메이션|애니'}:gen&&gen!=='0'?{videoCategoryId:gen}:{}),...(ex?{q:ex}:{})}))));
-  // 예전에 찾은 후보도 다시 확인(검색 결과가 매번 달라 빠지는 것 방지)
-  const rs=rs0.filter(r=>r.status==='fulfilled').map(r=>r.value);let err=rs0.find(r=>r.status==='rejected')?.reason;
-  const ids=[...new Set([...rs.flatMap(s=>(s.items||[]).map(i=>i.id?.videoId).filter(Boolean)),...pool])];let items=[];if(!ids.length&&err)throw err;
-  const vs0=await Promise.allSettled([...Array(Math.ceil(ids.length/50)).keys()].map(k=>yt('videos',{part:'snippet,statistics,contentDetails,player',id:ids.slice(k*50,k*50+50).join(','),maxWidth:720})));
-  const vs=vs0.filter(r=>r.status==='fulfilled').map(r=>r.value);err=err||vs0.find(r=>r.status==='rejected')?.reason;
-  if(!vs.length&&err){err.pool=ids;throw err}// 조회수 확인도 못 함: 찾은 번호만 남겨 다음에 다시 확인
-  const by={};vs.forEach(v=>(v.items||[]).forEach(x=>by[x.id]=x));
-  for(const id of ids){const x=by[id];if(!x)continue;const sn=x.snippet||{},st=x.statistics||{},th=sn.thumbnails||{},d=dur8601(x.contentDetails?.duration);
-    items.push({id,title:sn.title||'',channel:sn.channelTitle||'',channelId:sn.channelId||'',thumb:(th.medium||th.high||th.default||{}).url||'',views:+st.viewCount||0,likes:st.likeCount!=null?+st.likeCount:null,comments:st.commentCount!=null?+st.commentCount:null,published:sn.publishedAt||'',duration:d,desc:(sn.description||'').slice(0,600),tags:(sn.tags||[]).slice(0,8),short:d>0&&d<=(x.player?.embedHeight?180:60)&&(x.player?.embedHeight?+x.player.embedHeight>+x.player.embedWidth:true),url:'https://www.youtube.com/watch?v='+id})}
-  items.sort((a,b)=>b.views-a.views);
-  return {month:mo,region,fetchedAt:new Date().toISOString(),items:items.slice(0,100),pool:[...items.slice(0,300).map(x=>x.id),...(err?ids.filter(i=>!by[i]):[])],...(err?{partial:true}:{})}}
-async function staticLoad(mo,region,refresh,gen){
-  const lk=`ym4_${mo}_${region}_${gen}`;const fn=`${mo}_${region}${gen==='0'?'':'_g'+gen}`;let ls=null;try{ls=JSON.parse(localStorage[lk]||'null')}catch(e){}
-  const cur=mo===ST.thisMonth;
-  if(!refresh){
-    if(MAN.months.includes(mo)&&!cur&&MAN.prebuilt.includes(gen)){try{const d=await dec(fn);d.cached=true;return d}catch(e){}}
-    if(ls&&!ls.partial&&!(cur&&Date.now()-Date.parse(ls.fetchedAt)>6*36e5)){ls.cached=true;return ls}}
-  if(!confirm(`${mo.replace('-','년 ')}월 ${ST.regions[region]} ${gen==='0'?'':ST.genres[gen]+' '}목록을 유튜브에서 새로 가져올까요?\n(무료 사용량 약 800(애니메이션은 400) 소모, 가져온 결과는 이 브라우저에 저장돼요)`)){
-    if(ls){ls.cached=true;return ls}throw new Error('가져오기를 취소했어요. 위에서 다른 달·탭을 고르세요.')}
-  let prev=ls?(ls.pool||ls.items.map(x=>x.id)):[];if(!prev.length&&MAN.months.includes(mo)&&MAN.prebuilt.includes(gen)){try{const o=await dec(fn);prev=o.pool||o.items.map(x=>x.id)}catch(e){}}
-  try{prev=[...new Set([...prev,...JSON.parse(localStorage[lk+'_pool']||'[]')])]}catch(e){}
-  let d;try{d=await liveFetch(mo,region,gen,prev)}catch(e){
-    if(e.pool)try{localStorage[lk+'_pool']=JSON.stringify(e.pool)}catch(x){}// 사용량이 끝나 확인 못 한 후보는 다음에 다시 확인
-    if(ls){ls.cached=true;return ls}throw e}
-  try{localStorage[lk]=JSON.stringify(d);localStorage.removeItem(lk+'_pool')}catch(e){}return d}
+// 공개 사이트는 보기 전용: 매일 자동으로 미리 만들어 둔 목록만 보여줌(사이트에 API 키 없음)
+async function staticLoad(mo,region,gen){
+  if(!MAN.months.includes(mo)||!MAN.prebuilt.includes(gen))throw new Error('이 목록은 아직 준비되지 않았어요. 매일 오후 6시쯤 자동으로 채워져요.');
+  try{const d=await dec(`${mo}_${region}${gen==='0'?'':'_g'+gen}`);d.cached=true;return d}
+  catch(e){throw new Error('이 목록은 아직 준비되지 않았어요. 매일 오후 6시쯤 자동으로 채워져요.')}}
 async function init(){
   try{const r=await fetch('/api/status');if(!r.ok)throw 0;ST=await r.json()}
-  catch(e){STATIC=true;await unlock();MAN=await dec('manifest');
+  catch(e){STATIC=true;await unlock();$('refresh').style.display='none';
     const t=new Date(Date.now()+9*36e5);
     ST={hasKey:true,quotaUsed:0,quotaLimit:0,regions:MAN.regions,genres:MAN.genres,cached:MAN.months,thisMonth:`${t.getUTCFullYear()}-${String(t.getUTCMonth()+1).padStart(2,'0')}`};}
   const [ty,tm]=ST.thisMonth.split('-').map(Number);
   let list=[];for(let i=0;i<36;i++){const d=new Date(ty,tm-1-i,1);list.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)}
+  if(STATIC)list=list.filter(v=>MAN.months.includes(v));
   let h=list.map(v=>`<option value="${v}">${v.slice(0,4)}년 ${+v.slice(5)}월${ST.cached.includes(v)?' ✓':''}</option>`).join('');
   $('month').innerHTML=h; $('month').value=localStorage.ym_month||(STATIC?MAN.months[0]:ST.thisMonth);
-  if(!$('month').value)$('month').value=ST.thisMonth;
-  $('genre').innerHTML=['0','anim','10','20'].filter(k=>k in ST.genres).map(k=>`<option value="${k}">${ST.genres[k]}</option>`).join('');
-  GEN=localStorage.ym_genre in ST.genres?localStorage.ym_genre:'0';$('genre').value=GEN;
+  if(!$('month').value)$('month').value=STATIC?MAN.months[0]:ST.thisMonth;
+  $('genre').innerHTML=['0','anim','10','20'].filter(k=>k in ST.genres&&(!STATIC||MAN.prebuilt.includes(k))).map(k=>`<option value="${k}">${ST.genres[k]}</option>`).join('');
+  GEN=localStorage.ym_genre in ST.genres&&(!STATIC||MAN.prebuilt.includes(localStorage.ym_genre))?localStorage.ym_genre:'0';$('genre').value=GEN;
   REG=localStorage.ym_region in ST.regions?localStorage.ym_region:'ALL';
   $('tabs').innerHTML=Object.entries(ST.regions).map(([k,v])=>`<button data-r="${k}">${v}</button>`).join('');
   $('tabs').onclick=e=>{const b=e.target.closest('button');if(b){REG=b.dataset.r;load()}};
+  if(!STATIC){const b=document.createElement('button');b.textContent='키 바꾸기';b.title='YouTube API 키를 새 키로 바꿔요';b.onclick=()=>showSetup('새 YouTube API 키로 바꾸기');$('refresh').after(b)}
   if(!ST.hasKey) showSetup(); else load();
 }
 function showSetup(msg){
@@ -180,7 +144,7 @@ async function load(refresh){
   const p=new URLSearchParams({month:$('month').value,region:REG,genre:GEN});
   if(refresh)p.set('refresh','1'); if(DEMO)p.set('demo','1');
   let r,j;
-  if(STATIC){try{j=await staticLoad($('month').value,REG,refresh,GEN);r={ok:true}}catch(e){r={ok:false};j={message:e.message}}}
+  if(STATIC){try{j=await staticLoad($('month').value,REG,GEN);r={ok:true}}catch(e){r={ok:false};j={message:e.message}}}
   else{r=await fetch('/api/videos?'+p);j=await r.json()}
   if(!r.ok){DATA=null;if(j.error==='quota')QOUT=true;$('list').innerHTML=`<div class="empty">⚠ ${esc(j.message||'오류')}</div>`;
     if(j.error==='needs_key'||j.error==='bad_key'||j.error==='not_enabled')showSetup(j.message);refreshStatus();return}
@@ -197,7 +161,7 @@ function render(metaOnly){
   if(q)a=a.filter(x=>(x.title+x.channel).toLowerCase().includes(q));
   const k={views:x=>-x.views,likes:x=>-(x.likes||0),comments:x=>-(x.comments||0),new:x=>-Date.parse(x.published),old:x=>Date.parse(x.published)}[so];
   a.sort((x,y)=>k(x)-k(y));
-  $('meta').innerHTML=`${DATA.demo?'<b>⚠ 샘플 데이터예요(실제 영상 아님).</b> ':''}${DATA.partial?'<b>⚠ 사용량이 중간에 끝나 일부만 가져왔어요. 초기화 뒤 다시 열면 이어서 채워요.</b> ':''}${a.length}개 표시 · ${DATA.cached?'저장된 결과':'방금 가져옴'} (${new Date(DATA.fetchedAt).toLocaleString('ko-KR')})`;
+  $('meta').innerHTML=`${DATA.demo?'<b>⚠ 샘플 데이터예요(실제 영상 아님).</b> ':''}${DATA.partial?'<b>⚠ 사용량이 중간에 끝나 일부만 가져왔어요. 초기화 뒤 다시 열면 이어서 채워요.</b> ':''}${a.length}개 표시 · ${STATIC?'자동 갱신':DATA.cached?'저장된 결과':'방금 가져옴'} (${new Date(DATA.fetchedAt).toLocaleString('ko-KR')})`;
   if(metaOnly)return;
   $('list').innerHTML=a.length?a.map(x=>`<div class="item"><div class="rank">${x.rank}</div>
    <a class="th" href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${x.thumb?`<img loading="lazy" src="${esc(x.thumb)}" alt="">`:''}<span class="badge">${x.short?'Shorts ':''}${dur(x.duration)}</span></a>
@@ -222,7 +186,7 @@ async function openDetail(id){
    <div class="mbtns"><a class="primary" href="${esc(x.url)}" target="_blank" rel="noopener">YouTube에서 보기</a><a href="https://www.youtube.com/channel/${encodeURIComponent(x.channelId)}" target="_blank" rel="noopener">채널 보기</a><a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">💬 댓글 분석</a></div></div>`;
   $('modal').classList.add('on');document.body.style.overflow='hidden';
   if(x.desc===undefined){try{// 예전에 저장된 목록엔 설명이 없어 1번(사용량 1) 가져옴
-      if(STATIC){const v=await yt('videos',{part:'snippet',id:x.id});const sn=(v.items||[{}])[0].snippet||{};x.desc=(sn.description||'').slice(0,600);x.tags=(sn.tags||[]).slice(0,8)}
+      if(STATIC)x.desc='';// 보기 전용: 예전 목록은 설명이 없음(다음 자동 갱신부터 채워짐)
       else{const r=await (await fetch('/api/video?id='+encodeURIComponent(x.id))).json();x.desc=r.desc??'';x.tags=r.tags||[];refreshStatus()}
     }catch(e){x.desc=''}if($('mdesc')&&$('modal').classList.contains('on'))$('mdesc').innerHTML=descHtml(x)}}
 $('refresh').onclick=()=>{if(confirm('새로 가져올까요? 무료 사용량이 약 800(애니메이션은 400) 소모돼요.'))load(true)};

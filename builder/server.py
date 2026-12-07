@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""유튜브 월별 인기 영상 - 로컬 서버 (표준 라이브러리만 사용)
+
+- 데이터: YouTube Data API v3 (search.list 100유닛 + videos.list 1유닛 = 월 1회 조회에 약 101유닛)
+- 키: api_key.txt 파일 또는 환경변수 YOUTUBE_API_KEY (채팅/코드에 적지 않음)
+- 캐시: cache/ 폴더에 월별 JSON. 지난 달은 영구 보관, 이번 달은 6시간 후 갱신
+"""
+import csv
+import io
+import json
+import random
+import os
+import re
+import sys
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+KEY_FILE = os.path.join(BASE, "api_key.txt")
+CACHE_DIR = os.path.join(BASE, "cache")
+QUOTA_FILE = os.path.join(CACHE_DIR, "_quota.json")
+API_BASE = os.environ.get("YT_API_BASE", "https://www.googleapis.com/youtube/v3")
+PORT = int(os.environ.get("PORT", "8765"))
+KST = timezone(timedelta(hours=9))
+CURRENT_MONTH_TTL = 6 * 3600
+REGIONS = {"ALL": "전 세계", "IN": "인도", "US": "미국", "ID": "인도네시아", "MX": "멕시코", "JP": "일본", "KR": "한국"}
+SLICES = 4  # 한 달을 4구간으로 나눠 구간마다 상위 50개를 모은 뒤 합쳐서 다시 순위를 매김(빠지는 영상을 줄이기 위해)
+ANIM_Q = "animation|cartoon|anime|애니메이션|애니"
+TOP_N = 100  # 보여줄 순위 수
+TERMS_FILE = os.path.join(BASE, "search_terms.json")
+STATS_FILE = os.path.join(CACHE_DIR, "_term_stats.json")
+
+
+def term_groups(region):
+    """구간별로 쓸 검색어 묶음 4개. 국가 탭이면 그 나라 말 묶음을 항상 먼저, 나머지는 공통 묶음을 돌아가며."""
+    try:
+        with open(TERMS_FILE, encoding="utf-8") as f:
+            t = json.load(f)
+        reg, com = t.get("regions", {}).get(region, []), t.get("common", [])
+    except (OSError, ValueError):
+        reg, com = [], []
+    com = com or [{"name": "기본", "q": "funny|cute|kids|baby|girl|boy|dog|cat|family|love"}]
+    off = random.randrange(len(com))  # 새로 가져올 때마다 다른 묶음부터 → 여러 번 할수록 더 많이 찾음
+    return [reg[i] if i < len(reg) else com[(off + i) % len(com)] for i in range(SLICES)]
+
+
+def stats_add(found, top_ids):
+    """묶음별로 '검색 횟수, 상위 목록에 든 영상 수'를 기록(어떤 검색어가 쓸모 있는지 판단용)."""
+    try:
+        with open(STATS_FILE, encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    top = set(top_ids)
+    for name, ids in found.items():
+        e = st.setdefault(name, {"searches": 0, "hits": 0})
+        e["searches"] += ids[0]
+        e["hits"] += len(top & ids[1])
+    with open(STATS_FILE, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False, indent=1)
+GENRES = {"0": "전체", "anim": "애니메이션", "10": "음악", "20": "게임"}
+LOCK = threading.Lock()
+
+os.makedirs(CACHE_DIR, exist_ok=True)
+
+
+# ---------- 키 ----------
+def read_key():
+    k = os.environ.get("YOUTUBE_API_KEY", "").strip()
+    if k:
+        return k
+    try:
+        with open(KEY_FILE, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def save_key(k):
+    fd = os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(k.strip())
+
+
+# ---------- 쿼터 기록(태평양시 자정 기준 하루 단위, 참고용) ----------
+def quota_day():
+    return (datetime.now(timezone.utc) - timedelta(hours=8)).strftime("%Y-%m-%d")
+
+
+def quota_used():
+    try:
+        with open(QUOTA_FILE) as f:
+            d = json.load(f)
+        return d.get("used", 0) if d.get("day") == quota_day() else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def quota_add(n):
+    data = {"day": quota_day(), "used": quota_used() + n}
+    with open(QUOTA_FILE, "w") as f:
+        json.dump(data, f)
+
+
+# ---------- YouTube API ----------
+class ApiError(Exception):
+    def __init__(self, msg, code="api_error"):
+        super().__init__(msg)
+        self.code = code
+
+
+def yt_get(path, params):
+    key = read_key()
+    if not key:
+        raise ApiError("API 키가 없습니다.", "needs_key")
+    params = dict(params, key=key)
+    url = f"{API_BASE}/{path}?{urllib.parse.urlencode(params)}"
+    try:
+        with urllib.request.urlopen(url, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.load(e)["error"]
+            reason = (err.get("errors") or [{}])[0].get("reason", "")
+            msg = err.get("message", "")
+        except Exception:
+            reason, msg = "", str(e)
+        if reason in ("quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"):
+            raise ApiError("오늘 쓸 수 있는 무료 사용량을 다 썼어요. 내일(한국시간 오후 4~5시경 초기화) 다시 시도하세요. 이미 본 달은 저장돼 있어 계속 볼 수 있어요.", "quota")
+        if reason in ("keyInvalid", "API_KEY_INVALID") or "API key not valid" in msg:
+            raise ApiError("API 키가 올바르지 않아요. 키를 다시 확인해 주세요.", "bad_key")
+        if reason in ("accessNotConfigured", "SERVICE_DISABLED") or "has not been used" in msg:
+            raise ApiError("구글 콘솔에서 'YouTube Data API v3'를 '사용' 설정해야 해요.", "not_enabled")
+        raise ApiError(f"YouTube 오류: {msg or e}")
+    except urllib.error.URLError as e:
+        raise ApiError(f"인터넷 연결을 확인해 주세요 ({e.reason})", "network")
+
+
+def month_range(month):
+    y, m = map(int, month.split("-"))
+    start = datetime(y, m, 1, tzinfo=KST)
+    end = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=KST)
+    fmt = lambda d: d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return fmt(start), fmt(end)
+
+
+def parse_duration(iso):
+    m = re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", iso or "")
+    if not m:
+        return 0
+    d, h, mi, s = (int(x or 0) for x in m.groups())
+    return d * 86400 + h * 3600 + mi * 60 + s
+
+
+def month_windows(month):
+    y, m = map(int, month.split("-"))
+    start = datetime(y, m, 1, tzinfo=KST)
+    end = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=KST)
+    end = min(end, datetime.now(KST))  # 진행 중인 달: 아직 안 온 날짜로 검색하면 유튜브가 거부함 -> 지금까지만 나눔
+    span = end - start
+    fmt = lambda d: d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return [(fmt(start + span * i / SLICES), fmt(start + span * (i + 1) / SLICES)) for i in range(SLICES)]
+
+
+def fetch_month(month, region, genre="0", pool=()):
+    ids = []
+    groups = term_groups(region)
+    found = {}
+    err = None  # 중간에 사용량이 끝나도 그때까지 찾은 것은 버리지 않음
+    for wi, (after, before) in enumerate(month_windows(month)):
+      g = groups[wi]
+      for extra in ([None] if genre == "anim" else [None, g]):
+        if err:
+            break
+        try:
+          s = yt_get("search", {
+            "part": "id", "type": "video", "order": "viewCount", "maxResults": 50,
+            "publishedAfter": after, "publishedBefore": before,
+            **({} if region == "ALL" else {"regionCode": region}),
+            **({"q": ANIM_Q} if genre == "anim" else {} if genre == "0" else {"videoCategoryId": genre}),
+            **({"q": extra["q"]} if extra else {}),
+          })
+        except ApiError as e:
+            err = e
+            break
+        quota_add(100)
+        got = [i["id"]["videoId"] for i in s.get("items", []) if i.get("id", {}).get("videoId")]
+        e = found.setdefault(extra["name"] if extra else "검색어 없음", [0, set()])
+        e[0] += 1
+        e[1].update(got)
+        ids += [v for v in got if v not in ids]
+    seen = set(ids)
+    ids += [p for p in pool if p not in seen]  # 예전에 찾은 후보도 다시 확인(검색 결과가 매번 달라 빠지는 것 방지)
+    items = []
+    if not ids and err:
+        raise err
+    if ids:
+        by_id = {}
+        for k in range(0, len(ids), 50):
+            try:
+                v = yt_get("videos", {"part": "snippet,statistics,contentDetails,player", "id": ",".join(ids[k:k + 50]), "maxWidth": "720"})
+            except ApiError as e:
+                err = err or e
+                break
+            quota_add(1)
+            by_id.update({x["id"]: x for x in v.get("items", [])})
+        if not by_id and err:  # 조회수 확인도 못 함 → 찾은 영상 번호만 들려 보내 다음에 다시 확인하게 함
+            err.pool = ids
+            raise err
+        for vid in ids:
+            x = by_id.get(vid)
+            if not x:
+                continue
+            sn, st = x.get("snippet", {}), x.get("statistics", {})
+            th = sn.get("thumbnails", {})
+            thumb = (th.get("medium") or th.get("high") or th.get("default") or {}).get("url", "")
+            dur = parse_duration(x.get("contentDetails", {}).get("duration"))
+            pl = x.get("player", {})
+            vertical = int(pl.get("embedHeight") or 0) > int(pl.get("embedWidth") or 1)
+            items.append({
+                "id": vid, "title": sn.get("title", ""), "channel": sn.get("channelTitle", ""),
+                "channelId": sn.get("channelId", ""), "thumb": thumb,
+                "views": int(st.get("viewCount", 0)),
+                "likes": int(st["likeCount"]) if "likeCount" in st else None,
+                "comments": int(st["commentCount"]) if "commentCount" in st else None,
+                "published": sn.get("publishedAt", ""), "duration": dur,
+                "desc": (sn.get("description") or "")[:600], "tags": (sn.get("tags") or [])[:8],
+                "short": 0 < dur <= (180 if "embedHeight" in pl else 60) and (vertical if "embedHeight" in pl else True),
+                "url": f"https://www.youtube.com/watch?v={vid}",
+            })
+        items.sort(key=lambda z: -z["views"])
+        if not err:
+            stats_add(found, [z["id"] for z in items[:TOP_N]])
+    checked = {z["id"] for z in items}
+    return {"month": month, "region": region, "genre": genre, "fetchedAt": datetime.now(timezone.utc).isoformat(),
+            "items": items[:TOP_N],
+            # 조회수 확인을 못 한 후보도 다음에 다시 확인하도록 남김
+            "pool": [z["id"] for z in items[:300]] + ([v for v in ids if v not in checked] if err else []),
+            **({"partial": True} if err else {})}
+
+
+# ---------- 캐시 ----------
+def cache_path(month, region, genre="0"):
+    return os.path.join(CACHE_DIR, f"{month}_{region}" + ("" if genre == "0" else f"_g{genre}") + ".v2.json")
+
+
+def data_age(d, path=None):
+    """목록을 가져온 뒤 지난 시간(초). 파일 수정 시각이 아니라 가져온 시각(fetchedAt) 기준."""
+    try:
+        return datetime.now(timezone.utc).timestamp() - datetime.fromisoformat(d["fetchedAt"]).timestamp()
+    except (KeyError, ValueError, TypeError):
+        return datetime.now().timestamp() - os.path.getmtime(path) if path else 1e12
+
+
+def is_current_month(month):
+    return month == datetime.now(KST).strftime("%Y-%m")
+
+
+def get_month(month, region, refresh=False, genre="0"):
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month) or region not in REGIONS or genre not in GENRES:
+        raise ApiError("월 또는 국가 값이 올바르지 않아요.", "bad_request")
+    if month > datetime.now(KST).strftime("%Y-%m"):
+        raise ApiError("아직 오지 않은 달이에요.", "bad_request")
+    p = cache_path(month, region, genre)
+    side = p + ".pool"  # 사용량이 끝나 조회수 확인을 못 한 후보 번호(다음에 다시 확인)
+    with LOCK:
+        old = None
+        if os.path.exists(p):
+            try:
+                with open(p, encoding="utf-8") as f:
+                    old = json.load(f)
+            except (OSError, ValueError):
+                old = None
+        if old and not refresh and not old.get("partial"):
+            age = data_age(old, p)
+            if not (is_current_month(month) and age > CURRENT_MONTH_TTL):
+                old["cached"] = True
+                return old
+        pool = (old.get("pool") or [x["id"] for x in old.get("items", [])]) if old else []
+        try:
+            with open(side, encoding="utf-8") as f:
+                pool += [v for v in json.load(f) if v not in pool]
+        except (OSError, ValueError):
+            pass
+        try:
+            data = fetch_month(month, region, genre, pool)
+        except ApiError as e:
+            if getattr(e, "pool", None):
+                with open(side, "w", encoding="utf-8") as f:
+                    json.dump(list(dict.fromkeys(e.pool)), f)
+            if old and e.code == "quota":  # 사용량이 끝났으면 저장해 둔 목록이라도 보여줌
+                old["cached"] = True
+                return old
+            raise
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, p)
+        if os.path.exists(side):
+            os.remove(side)
+        data["cached"] = False
+        return data
+
+
+def cached_months(region):
+    out = []
+    for fn in os.listdir(CACHE_DIR):
+        m = re.fullmatch(r"(\d{4}-\d{2})_" + region + r"\.v2\.json", fn)
+        if m:
+            out.append(m.group(1))
+    return sorted(out, reverse=True)
+
+
+# ---------- 샘플(키 없이 화면 구경용) ----------
+def demo_month(month, region):
+    import random
+    rnd = random.Random(month + region)
+    items = []
+    for i in range(50):
+        v = int(rnd.uniform(3e6, 3e7) / (1 + i * 0.12))
+        items.append({
+            "id": f"demo{i}", "title": f"[샘플] {month} 인기 영상 예시 {i + 1}", "channel": f"샘플채널 {rnd.randint(1, 20)}",
+            "channelId": "", "thumb": "", "views": v, "likes": int(v * rnd.uniform(0.01, 0.05)),
+            "comments": int(v * rnd.uniform(0.0005, 0.004)), "published": f"{month}-{rnd.randint(1, 28):02d}T09:00:00Z",
+            "duration": rnd.choice([30, 45, 200, 480, 900]), "short": False, "url": "https://www.youtube.com/",
+        })
+    items.sort(key=lambda z: -z["views"])
+    for it in items:
+        it["short"] = it["duration"] <= 60
+    return {"month": month, "region": region, "fetchedAt": datetime.now(timezone.utc).isoformat(), "items": items, "cached": True, "demo": True}
+
+
+# ---------- CSV ----------
+def to_csv(data):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["순위", "제목", "채널", "조회수", "좋아요", "댓글수", "업로드일", "길이(초)", "Shorts", "링크"])
+    for i, it in enumerate(data["items"], 1):
+        w.writerow([i, it["title"], it["channel"], it["views"], "" if it["likes"] is None else it["likes"],
+                    "" if it["comments"] is None else it["comments"], it["published"][:10], it["duration"],
+                    "Y" if it["short"] else "", it["url"]])
+    return ("﻿" + buf.getvalue()).encode("utf-8")  # 엑셀 한글 깨짐 방지(BOM)
+
+
+# ---------- HTTP ----------
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _host_ok(self):
+        h = self.headers.get("Host", "").split(":")[0]
+        return h in ("localhost", "127.0.0.1")
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._send(403, {"error": "forbidden"})
+        u = urllib.parse.urlparse(self.path)
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        if u.path == "/search_terms.json":
+            with open(TERMS_FILE, "rb") as f:
+                return self._send(200, f.read())
+        if u.path == "/api/video":  # 상세 팝업용(설명이 저장 안 된 예전 목록), 1 사용
+            vid = q.get("id", "")
+            if not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid):
+                return self._send(400, {"message": "잘못된 영상 주소"})
+            try:
+                v = yt_get("videos", {"part": "snippet", "id": vid})
+                quota_add(1)
+            except ApiError as e:
+                return self._send(400, {"error": e.code, "message": str(e)})
+            sn = (v.get("items") or [{}])[0].get("snippet", {})
+            return self._send(200, {"desc": (sn.get("description") or "")[:600], "tags": (sn.get("tags") or [])[:8]})
+        if u.path in ("/", "/index.html"):
+            with open(os.path.join(BASE, "index.html"), "rb") as f:
+                return self._send(200, f.read(), "text/html; charset=utf-8")
+        region = q.get("region", "ALL")
+        if u.path == "/api/status":
+            return self._send(200, {"hasKey": bool(read_key()), "quotaUsed": quota_used(), "quotaLimit": 10000,
+                                    "regions": REGIONS, "genres": GENRES, "cached": cached_months(region if region in REGIONS else "ALL"),
+                                    "thisMonth": datetime.now(KST).strftime("%Y-%m")})
+        if u.path in ("/api/videos", "/api/csv"):
+            month = q.get("month", "")
+            try:
+                if q.get("demo") == "1":
+                    data = demo_month(month, region)
+                else:
+                    data = get_month(month, region, q.get("refresh") == "1", q.get("genre", "0"))
+            except ApiError as e:
+                return self._send(400 if e.code != "quota" else 429, {"error": e.code, "message": str(e)})
+            except Exception as e:  # noqa
+                return self._send(500, {"error": "server", "message": f"예상치 못한 오류: {e}"})
+            if u.path == "/api/csv":
+                return self._send(200, to_csv(data), "text/csv; charset=utf-8",
+                                  {"Content-Disposition": f'attachment; filename="youtube_{month}_{region}.csv"'})
+            return self._send(200, data)
+        self._send(404, {"error": "not found"})
+
+    def do_POST(self):
+        if not self._host_ok() or self.headers.get("Origin", "http://localhost").split("//")[-1].split(":")[0] not in ("localhost", "127.0.0.1"):
+            return self._send(403, {"error": "forbidden"})
+        if self.path != "/api/key":
+            return self._send(404, {"error": "not found"})
+        n = int(self.headers.get("Content-Length", "0") or 0)
+        try:
+            k = json.loads(self.rfile.read(min(n, 4096)))["key"].strip()
+        except Exception:
+            return self._send(400, {"message": "키를 읽지 못했어요."})
+        if not re.fullmatch(r"[A-Za-z0-9_\-]{20,80}", k):
+            return self._send(400, {"message": "키 모양이 이상해요. 'AIza'로 시작하는 긴 글자를 통째로 붙여넣어 주세요."})
+        old = read_key()
+        save_key(k)
+        try:  # 1유닛짜리 호출로 키 확인
+            yt_get("videos", {"part": "id", "id": "dQw4w9WgXcQ"})
+            quota_add(1)
+        except ApiError as e:
+            if e.code in ("bad_key", "not_enabled"):
+                if old:
+                    save_key(old)
+                else:
+                    os.remove(KEY_FILE)
+                return self._send(400, {"message": str(e)})
+        self._send(200, {"ok": True})
+
+
+if __name__ == "__main__":
+    srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    print(f"서버 시작: http://localhost:{PORT}  (끄려면 Ctrl+C)", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
