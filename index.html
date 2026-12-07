@@ -131,7 +131,9 @@ const get=k=>{try{return localStorage.getItem(k)||""}catch(_){return""}};
 const set=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
 const ok=(k,u)=>typeof u==="string"&&(KEYS[k]==="pw"?u.length>0&&u.length<=200:KEYS[k]==="https"?/^https:\/\/\S+$/.test(u):/^https?:\/\/\S+$/.test(u));
 const m=location.hash.match(/^#sn=([^&]*)$/);
-if(m){try{const d=JSON.parse(decodeURIComponent(m[1]));for(const k in KEYS)if(typeof d[k]==="string"&&ok(k,d[k]))set(k,d[k])}catch(_){}
+// 보안(2026-12-07): # 뒤로 받은 값은 우리 사이트 주소일 때만 받고, 이미 저장된 링크는 덮어쓰지 않아요(낯선 링크로 비밀번호가 새지 않게).
+const TRUST=u=>{try{const h=new URL(u).hostname;return /^(ghscontents|trend-dashboard-df3)\.pages\.dev$/.test(h)||h==="dksgywns96-ghs.github.io"||h==="comment-analyzer-x6c3.onrender.com"||h==="macbook-pro.tail7096fd.ts.net"||h==="localhost"||h==="127.0.0.1"}catch(_){return false}};
+if(m){try{const d=JSON.parse(decodeURIComponent(m[1]));for(const k in KEYS)if(typeof d[k]==="string"&&ok(k,d[k])&&(KEYS[k]==="pw"||(TRUST(d[k])&&!get(k))))set(k,d[k])}catch(_){}
   history.replaceState(null,"",location.pathname+location.search)}
 const me=document.querySelector(".sitenav .savedlink.on");
 if(me)set(me.dataset.key,location.origin+location.pathname);
@@ -157,7 +159,7 @@ document.querySelectorAll(".sitenav a").forEach(a=>a.onclick=e=>{
     }
   }
   u=u.replace(/#.*$/,"");
-  location.href=new URL(u,location.href).origin===location.origin?u:u+pass();
+  location.href=new URL(u,location.href).origin===location.origin||!TRUST(new URL(u,location.href).href)?u:u+pass();
 });
 })();
 </script>
