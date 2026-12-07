@@ -101,9 +101,6 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .board .sub a{color:var(--accent);text-decoration:none}
 .board a.tlink{display:block}
 #setup{margin:0 0 12px}#setup ol{padding-left:20px;margin:8px 0}#setup summary{cursor:pointer;color:var(--accent)}
-.lock{display:none}
-.lock form{display:flex;flex-direction:column;gap:8px;width:min(320px,90vw)}
-.lock .sub{text-align:center;min-height:18px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}.modal.on{display:flex}
 .mbox{position:relative;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-lg);width:min(640px,100%);max-height:92vh;overflow:auto}
 .mbox .x{position:absolute;right:10px;top:10px;z-index:2;width:34px;padding:0}
@@ -126,10 +123,10 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 </nav>
 <script>
 (()=>{
-const KEYS={dashUrl:1,dlUrl:0};
+const KEYS={dashUrl:"https",dlUrl:"http",trendPw:"pw"};
 const get=k=>{try{return localStorage.getItem(k)||""}catch(_){return""}};
 const set=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
-const ok=(k,u)=>KEYS[k]?/^https:\/\/\S+$/.test(u):/^https?:\/\/\S+$/.test(u);
+const ok=(k,u)=>typeof u==="string"&&(KEYS[k]==="pw"?u.length>0&&u.length<=200:KEYS[k]==="https"?/^https:\/\/\S+$/.test(u):/^https?:\/\/\S+$/.test(u));
 const m=location.hash.match(/^#sn=([^&]*)$/);
 if(m){try{const d=JSON.parse(decodeURIComponent(m[1]));for(const k in KEYS)if(typeof d[k]==="string"&&ok(k,d[k]))set(k,d[k])}catch(_){}
   history.replaceState(null,"",location.pathname+location.search)}
@@ -145,7 +142,7 @@ document.querySelectorAll(".sitenav a").forEach(a=>a.onclick=e=>{
     u=get(k);
     if(!u||e.altKey){
       u=(prompt(name+"의 링크를 붙여 넣으세요.\n(한 번만 넣으면 메뉴의 다른 사이트에도 같이 기억돼요. 바꾸려면 Alt(Option)를 누른 채 클릭)",u)||"").trim().replace(/#.*$/,"");
-      if(!ok(k,u)){if(u)alert((KEYS[k]?"https://":"http:// 또는 https://")+" 로 시작하는 링크를 넣어 주세요.");return}
+      if(!ok(k,u)){if(u)alert((KEYS[k]==="https"?"https://":"http:// 또는 https://")+" 로 시작하는 링크를 넣어 주세요.");return}
       set(k,u);
     }
   }
@@ -153,8 +150,37 @@ document.querySelectorAll(".sitenav a").forEach(a=>a.onclick=e=>{
 });
 })();
 </script>
+<!-- 공통 잠금(2026-12-07): 다섯 사이트가 같은 비밀번호 하나를 써요. 한 번 맞히면 이 브라우저에 기억(trendPw)하고,
+     메뉴로 다른 사이트에 갈 때 위 스크립트가 # 뒤로 함께 넘겨서 다시 묻지 않아요.
+     쓰는 법: 사이트 스크립트에서  const pw = await trendLock(verify)  — verify(pw) 는 맞으면 true 를 돌려주는 사이트별 확인 함수
+     (암호화 사이트 = 복호화 성공 여부, 서버 사이트 = 서버 확인 결과). 잠금 동안 body 에 locked 가 붙고, 메뉴와 잠금 화면만 보여요. -->
+<style>
+body.locked>*:not(.sitenav):not(#trendlock):not(script):not(style){display:none!important}
+#trendlock form{display:flex;gap:8px;width:min(340px,90vw)}#trendlock input{flex:1}
+#trendlock .msg{min-height:1.5em;color:var(--err)}
+</style>
+<script>
+window.trendLock=async function(verify){
+  const K="trendPw";
+  const get=()=>{try{return localStorage.getItem(K)||""}catch(_){return""}};
+  const set=v=>{try{v?localStorage.setItem(K,v):localStorage.removeItem(K)}catch(_){}};
+  const tryPw=async p=>{try{return !!(await verify(p))}catch(_){return false}};
+  const saved=get();
+  if(saved){if(await tryPw(saved))return saved;set("")}
+  document.body.classList.add("locked");
+  const box=document.createElement("div");box.id="trendlock";box.className="lock";
+  box.innerHTML='<h1>트렌드 사이트</h1><div class="sub">비밀번호를 한 번 넣으면 이 컴퓨터에서는 다시 묻지 않아요.</div>'
+   +'<form><input type="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호"><button class="btn primary">열기</button></form><div class="msg" role="alert"></div>';
+  const nav=document.querySelector(".sitenav");nav?nav.after(box):document.body.prepend(box);
+  const inp=box.querySelector("input"),msg=box.querySelector(".msg");inp.focus();
+  return new Promise(res=>{box.querySelector("form").onsubmit=async e=>{e.preventDefault();
+    const p=inp.value;if(!p){msg.textContent="비밀번호를 넣어 주세요.";return}
+    msg.textContent="확인 중…";
+    if(await tryPw(p)){set(p);box.remove();document.body.classList.remove("locked");res(p)}
+    else{msg.textContent="비밀번호가 맞지 않아요.";inp.select()}}});
+};
+</script>
 <div class="wrap">
-<div class="lock" id="lock"><h1>월별 인기 영상</h1><div class="sub">비밀번호를 입력하세요</div><form id="lockf"><input type="password" id="pw" autocomplete="current-password" placeholder="비밀번호"><button class="btn primary">열기</button><div class="sub" id="lockmsg"></div></form></div>
 <div id="main">
 <div class="ph"><div><h1>월별 인기 영상</h1><div class="meta" id="hmeta"></div></div><div class="side" id="quota"></div></div>
 <div class="chips" id="tabs"></div>
@@ -198,13 +224,9 @@ async function deriveKey(pw){const km=await crypto.subtle.importKey('raw',new Te
   return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(META.salt),iterations:META.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt'])}
 async function dec(name){const r=await fetch(`data/${name}.enc`,{cache:'no-cache'});if(!r.ok)throw new Error('missing');const b=b64(await r.text());
   const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},CK,b.slice(12));return JSON.parse(new TextDecoder().decode(p))}
-async function unlock(){
+async function unlock(){// 공개판 잠금: 다섯 사이트 공통 비밀번호(trendLock 이 이 브라우저에 기억)
   META=await (await fetch('data/meta.json',{cache:'no-cache'})).json();
-  const tryPw=async pw=>{try{CK=await deriveKey(pw);MAN=await dec('manifest');sessionStorage.ym_pw=pw;return true}catch(e){return false}};
-  if(sessionStorage.ym_pw&&await tryPw(sessionStorage.ym_pw))return;
-  $('lock').style.display='flex';$('main').style.display='none';$('pw').focus();
-  await new Promise(res=>{$('lockf').onsubmit=async e=>{e.preventDefault();$('lockmsg').textContent='확인 중...';
-    if(await tryPw($('pw').value)){$('lock').style.display='none';$('main').style.display='';res()}else $('lockmsg').textContent='⚠ 비밀번호가 맞지 않아요.'}})}
+  await trendLock(async pw=>{CK=await deriveKey(pw);MAN=await dec('manifest');return true})}
 // 공개 사이트는 보기 전용: 매일 자동으로 미리 만들어 둔 목록만 보여줌(사이트에 API 키 없음)
 async function staticLoad(mo,region,gen){
   if(!MAN.months.includes(mo)||!MAN.prebuilt.includes(gen))throw new Error('이 목록은 아직 준비되지 않았어요. 매일 오후 6시쯤 자동으로 채워져요.');
