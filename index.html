@@ -201,8 +201,8 @@ window.trendLock=async function(verify){
 <div class="wrap">
 <div id="main">
 <div class="ph"><div><h1>월별 인기 영상</h1><div class="meta" id="hmeta"></div></div><div class="side" id="quota"></div></div>
-<div class="chips" id="tabs"></div>
 <div class="bar">
+  <select id="region" aria-label="나라" title="나라"></select>
   <select id="month" title="월 선택"></select>
   <select id="genre" title="장르"></select>
   <select id="shorts" title="Shorts"><option value="all">Shorts 포함</option><option value="no">Shorts 제외</option><option value="only">Shorts만</option></select>
@@ -294,8 +294,8 @@ async function init(){
   $('genre').innerHTML=['0','anim','10','20'].filter(k=>k in ST.genres&&(!STATIC||MAN.prebuilt.includes(k))).map(k=>`<option value="${k}">${ST.genres[k]}</option>`).join('');
   GEN=localStorage.ym_genre in ST.genres&&(!STATIC||MAN.prebuilt.includes(localStorage.ym_genre))?localStorage.ym_genre:'0';$('genre').value=GEN;
   REG=localStorage.ym_region in ST.regions?localStorage.ym_region:'ALL';
-  $('tabs').innerHTML=Object.entries(ST.regions).map(([k,v])=>`<button class="chip" data-r="${k}">${v}</button>`).join('');
-  $('tabs').onclick=e=>{const b=e.target.closest('button');if(b){REG=b.dataset.r;load()}};
+  $('region').innerHTML=Object.entries(ST.regions).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');
+  $('region').value=REG;$('region').onchange=e=>{REG=e.target.value;load()};
   if(!STATIC){const b=document.createElement('button');b.textContent='키 바꾸기';b.className='btn';b.title='YouTube API 키를 새 키로 바꿔요';b.onclick=()=>showSetup('새 YouTube API 키로 바꾸기');$('refresh').after(b)}
   if(!ST.hasKey) showSetup(); else load();
 }
@@ -318,7 +318,7 @@ function showSetup(msg){
   $('demo').onclick=()=>{DEMO=true;load()};
 }
 async function load(refresh){
-  localStorage.ym_month=$('month').value;localStorage.ym_region=REG;GEN=$('genre').value;localStorage.ym_genre=GEN;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.r===REG));showHead();
+  localStorage.ym_month=$('month').value;localStorage.ym_region=REG;GEN=$('genre').value;localStorage.ym_genre=GEN;$('region').value=REG;showHead();
   $('list').innerHTML='<div class="empty">불러오는 중... (처음 보는 달은 몇 초 걸려요)</div>';$('meta').textContent='';
   const p=new URLSearchParams({month:$('month').value,region:REG,genre:GEN});
   if(refresh)p.set('refresh','1'); if(DEMO)p.set('demo','1');
