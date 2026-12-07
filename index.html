@@ -102,6 +102,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .board a.tlink{display:block}
 .badge.xr{background:var(--accent-bg);color:var(--accent)}
 #fchips .sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+#catsel{max-width:100%}
 #setup{margin:0 0 12px}#setup ol{padding-left:20px;margin:8px 0}#setup summary{cursor:pointer;color:var(--accent)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}.modal.on{display:flex}
 .mbox{position:relative;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-lg);width:min(640px,100%);max-height:92vh;overflow:auto}
@@ -249,7 +250,7 @@ function renderChips(){const it=DATA?DATA.items:[];const cnt={};it.forEach(x=>{i
   const cats=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);if(CAT&&!cnt[CAT])CAT='';
   const c=(on,attr,label)=>`<button class="chip${on?' on':''}" ${attr}>${label}</button>`;
   $('fchips').innerHTML=c(!LEN,'data-len=""','모든 길이')+Object.entries(LENS).map(([k,[n]])=>c(LEN===k,`data-len="${k}"`,n)).join('')
-   +(cats.length?'<span class="sep"></span>'+c(!CAT,'data-cat=""','모든 카테고리')+cats.map(([k,n])=>c(CAT===k,`data-cat="${k}"`,`${catName(k)} <span class="num">${n}</span>`)).join(''):'')}
+   +(cats.length?'<span class="sep"></span><select id="catsel" aria-label="카테고리" title="카테고리"><option value="">모든 카테고리</option>'+cats.map(([k,n])=>`<option value="${k}"${CAT===k?' selected':''}>${esc(catName(k))} (${n})</option>`).join('')+'</select>':'')}
 function summary(){const it=DATA.items;if(!it.length)return'';const p=[];
   const cnt={};it.forEach(x=>{if(x.cat)cnt[x.cat]=(cnt[x.cat]||0)+1});const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];
   const sh=`Shorts ${it.filter(x=>x.short).length}개`;
@@ -346,7 +347,8 @@ function render(metaOnly){
    <span class="big">${fmt(x.views)}</span><span class="right num likes">${fmt(x.likes)}</span></div>`).join('')+'</div>':'<div class="empty">조건에 맞는 영상이 없어요.</div>';
 }
 ['shorts','sort'].forEach(i=>$(i).onchange=()=>render());
-$('fchips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;if('len' in b.dataset)LEN=b.dataset.len;if('cat' in b.dataset)CAT=b.dataset.cat;render()};$('q').oninput=()=>render();
+$('fchips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;if('len' in b.dataset)LEN=b.dataset.len;render()};
+$('fchips').onchange=e=>{if(e.target.id!=='catsel')return;CAT=e.target.value;render();const s=$('catsel');if(s)s.focus()};$('q').oninput=()=>render();
 $('month').onchange=()=>load();$('genre').onchange=()=>load();
 // ---------- 영상 상세 팝업 ----------
 $('list').addEventListener('click',e=>{const a=e.target.closest('[data-i]');if(!a||e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();openDetail(a.dataset.i)});
