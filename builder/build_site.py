@@ -162,7 +162,14 @@ for mo in [cur] + past:
                 months.add(mo)
 manifest = {"regions": S.REGIONS, "genres": {k: v for k, v in S.GENRES.items() if k in PREBUILT_GENRES},
             "prebuilt": PREBUILT_GENRES, "months": sorted(months, reverse=True), "built": now.isoformat(),
-            "quota": {"day": S.quota_day(), "used": S.quota_used()}}
+            "quota": {"day": S.quota_day(), "used": S.quota_used(), "limit": MAX_UNITS}}
+if MAX_UNITS == 0:  # 목록을 가져오지 않는 실행(기준채널_올리기)은 직전 자동 갱신의 사용량 · 시각을 그대로 둠
+    try:
+        with open(os.path.join(restored, "manifest.json"), encoding="utf-8") as fh:
+            prev = json.load(fh)
+        manifest["quota"], manifest["built"] = prev.get("quota", manifest["quota"]), prev.get("built", manifest["built"])
+    except (OSError, ValueError):
+        pass
 with open(os.path.join(plain, "manifest.json"), "w", encoding="utf-8") as fh:
     json.dump(manifest, fh, ensure_ascii=False)
 if os.path.exists(S.REF_FILE):  # 기준 채널 목록은 암호화해서만 공개 저장소에 둠(평문은 올리지 않음)
