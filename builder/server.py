@@ -29,7 +29,11 @@ KST = timezone(timedelta(hours=9))
 CURRENT_MONTH_TTL = 6 * 3600
 REGIONS = {"ALL": "전 세계", "IN": "인도", "US": "미국", "ID": "인도네시아", "MX": "멕시코", "JP": "일본", "KR": "한국"}
 SLICES = 4  # 한 달을 4구간으로 나눠 구간마다 상위 50개를 모은 뒤 합쳐서 다시 순위를 매김(빠지는 영상을 줄이기 위해)
-ANIM_Q = "animation|cartoon|anime|애니메이션|애니"
+# 애니메이션 검색어(2026-12-08 · 제목에 animation 이 없는 로블록스 애니 · 게임 캐릭터 2차 창작 애니도 잡게 넓힘)
+ANIM_Q = ("animation|cartoon|anime|애니메이션|애니|roblox animation|roblox story|roblox animated|roblox edit"
+          "|minecraft animation|poppy playtime animation|fnaf animation|among us animation|skibidi")
+# 게임 탭에서 뺄 '게임 캐릭터 애니'(애니메이션 탭으로 감 · 전체 탭은 그대로)
+ANIM_RE = re.compile(r"animation|animated|animatic|anime|cartoon|애니|アニメ|skibidi", re.I)
 TOP_N = 100  # 보여줄 순위 수
 TERMS_FILE = os.path.join(BASE, "search_terms.json")
 STATS_FILE = os.path.join(CACHE_DIR, "_term_stats.json")
@@ -337,7 +341,7 @@ def fetch_month(month, region, genre="0", pool=()):
     err = None  # 중간에 사용량이 끝나도 그때까지 찾은 것은 버리지 않음
     for wi, (after, before) in enumerate(month_windows(month)):
       g = groups[wi]
-      for extra in ([None] if genre == "anim" else [None, g]):
+      for extra in ([None] if genre in ("anim", "20") else [None, g]):  # 애니 · 게임은 구간마다 1번(사용량 절반)
         if err:
             break
         try:
@@ -384,6 +388,8 @@ def fetch_month(month, region, genre="0", pool=()):
             if not x:
                 continue
             sn, st = x.get("snippet", {}), x.get("statistics", {})
+            if genre == "20" and ANIM_RE.search(sn.get("title", "") + " " + " ".join(sn.get("tags") or [])):
+                continue  # 게임 탭: 게임 캐릭터 애니는 빼고 플레이 · 트레일러 · 실황 중심
             th = sn.get("thumbnails", {})
             thumb = (th.get("medium") or th.get("high") or th.get("default") or {}).get("url", "")
             dur = parse_duration(x.get("contentDetails", {}).get("duration"))
