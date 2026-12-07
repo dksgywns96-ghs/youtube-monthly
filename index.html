@@ -224,7 +224,7 @@ const catName=c=>CATS[c]||'기타';
 async function loadRanks(mo,region,gen){// 다른 나라 목록(이미 받은 것만)에서 영상 번호 → 순위
   const k=`${mo}_${region}_${gen}`;if(k in XCACHE)return XCACHE[k];let ids=null;
   try{if(STATIC){if(MAN.months.includes(mo)&&MAN.prebuilt.includes(gen))ids=(await dec(`${mo}_${region}${gen==='0'?'':'_g'+gen}`)).items.map(x=>x.id)}
-      else{const r=await fetch(`/api/ranks?month=${mo}&region=${region}&genre=${gen}`);if(r.ok)ids=(await r.json()).ids}}catch(e){}
+      else{const r=await fetch(`api/ranks?month=${mo}&region=${region}&genre=${gen}`);if(r.ok)ids=(await r.json()).ids}}catch(e){}
   return XCACHE[k]=ids}
 async function loadCross(){const mo=$('month').value,gen=GEN,me=REG,key=`${mo}|${gen}|${me}`;XKEY=key;XR={};
   if(!ST||!ST.regions||DATA&&DATA.demo)return;
@@ -265,7 +265,7 @@ async function staticLoad(mo,region,gen){
   try{const d=await dec(`${mo}_${region}${gen==='0'?'':'_g'+gen}`);d.cached=true;return d}
   catch(e){throw new Error('이 목록은 아직 준비되지 않았어요. 매일 오후 6시쯤 자동으로 채워져요.')}}
 async function init(){
-  try{const r=await fetch('/api/status');if(!r.ok)throw 0;ST=await r.json()}
+  try{const r=await fetch('api/status');if(!r.ok)throw 0;ST=await r.json()}
   catch(e){STATIC=true;await unlock();$('refresh').style.display='none';
     const t=new Date(Date.now()+9*36e5);
     ST={hasKey:true,quotaUsed:0,quotaLimit:0,regions:MAN.regions,genres:MAN.genres,cached:MAN.months,thisMonth:`${t.getUTCFullYear()}-${String(t.getUTCMonth()+1).padStart(2,'0')}`};}
@@ -295,7 +295,7 @@ function showSetup(msg){
   <div id="keymsg" class="sub"></div>`;
   $('savekey').onclick=async()=>{
     $('keymsg').textContent='확인 중...';
-    const r=await fetch('/api/key',{method:'POST',body:JSON.stringify({key:$('key').value})});
+    const r=await fetch('api/key',{method:'POST',body:JSON.stringify({key:$('key').value})});
     const j=await r.json();
     if(r.ok){$('key').value='';s.style.display='none';ST.hasKey=true;DEMO=false;load()}else $('keymsg').textContent='⚠ '+j.message;
   };
@@ -308,12 +308,12 @@ async function load(refresh){
   if(refresh)p.set('refresh','1'); if(DEMO)p.set('demo','1');
   let r,j;
   if(STATIC){try{j=await staticLoad($('month').value,REG,GEN);r={ok:true}}catch(e){r={ok:false};j={message:e.message}}}
-  else{r=await fetch('/api/videos?'+p);j=await r.json()}
+  else{r=await fetch('api/videos?'+p);j=await r.json()}
   if(!r.ok){DATA=null;if(j.error==='quota')QOUT=true;$('list').innerHTML=`<div class="note err">${esc(j.message||'오류')}</div>`;
     if(j.error==='needs_key'||j.error==='bad_key'||j.error==='not_enabled')showSetup(j.message);refreshStatus();return}
   DATA=j;render();refreshStatus();loadCross();
 }
-async function refreshStatus(){if(STATIC){showQuota();if(DATA)render(true);return}ST=await (await fetch('/api/status?region='+REG)).json();
+async function refreshStatus(){if(STATIC){showQuota();if(DATA)render(true);return}ST=await (await fetch('api/status?region='+REG)).json();
   const cur=$('month').value;[...$('month').options].forEach(o=>{const base=o.textContent.replace(' ✓','');o.textContent=base+(ST.cached.includes(o.value)?' ✓':'')});$('month').value=cur;showQuota();
   if(DATA)render(true)}
 function render(metaOnly){
@@ -353,7 +353,7 @@ async function openDetail(id){
   $('modal').classList.add('on');document.body.style.overflow='hidden';
   if(x.desc===undefined){try{// 예전에 저장된 목록엔 설명이 없어 1번(사용량 1) 가져옴
       if(STATIC)x.desc='';// 보기 전용: 예전 목록은 설명이 없음(다음 자동 갱신부터 채워짐)
-      else{const r=await (await fetch('/api/video?id='+encodeURIComponent(x.id))).json();x.desc=r.desc??'';x.tags=r.tags||[];refreshStatus()}
+      else{const r=await (await fetch('api/video?id='+encodeURIComponent(x.id))).json();x.desc=r.desc??'';x.tags=r.tags||[];refreshStatus()}
     }catch(e){x.desc=''}if($('mdesc')&&$('modal').classList.contains('on'))$('mdesc').innerHTML=descHtml(x)}}
 $('refresh').onclick=()=>{if(confirm('새로 가져올까요? 무료 사용량이 약 800(애니메이션은 400) 소모돼요.'))load(true)};
 init();
