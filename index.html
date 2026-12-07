@@ -117,9 +117,9 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 </head>
 <body>
 <nav class="sitenav">
-<a href="https://dksgywns96-ghs.github.io/youtube-monthly/" class="on">📺 월별 인기 영상</a>
-<a href="https://comment-analyzer-x6c3.onrender.com/">💬 댓글 분석</a>
-<a href="#" class="savedlink" data-key="dashUrl" data-name="트렌드 대시보드" data-https="1" title="트렌드 대시보드 (비공개 링크 필요)">📈 트렌드 대시보드</a>
+<a href="https://dksgywns96-ghs.github.io/youtube-monthly/" data-sub="monthly/" class="on">📺 월별 인기 영상</a>
+<a href="https://comment-analyzer-x6c3.onrender.com/" data-sub="comments/">💬 댓글 분석</a>
+<a href="#" class="savedlink" data-sub="" data-key="dashUrl" data-name="트렌드 대시보드" data-https="1" title="트렌드 대시보드 (비공개 링크 필요)">📈 트렌드 대시보드</a>
 <a href="https://dksgywns96-ghs.github.io/trend-keyword-rank/">🔑 키워드 랭킹</a>
 <a href="#" class="savedlink" data-key="dlUrl" data-name="유튜브 다운로더" data-https="0" title="유튜브 다운로더 (내 맥이 켜져 있어야 열려요)">⬇️ 유튜브 다운로더</a>
 </nav>
@@ -134,12 +134,19 @@ if(m){try{const d=JSON.parse(decodeURIComponent(m[1]));for(const k in KEYS)if(ty
   history.replaceState(null,"",location.pathname+location.search)}
 const me=document.querySelector(".sitenav .savedlink.on");
 if(me)set(me.dataset.key,location.origin+location.pathname);
+// 묶은 주소(2026-12-07 · *.pages.dev/<비공개 경로>/ 아래에 대시보드 · monthly/ · comments/ 가 함께 있음)
+const seg=location.pathname.split("/")[1]||"";
+const HERE=location.hostname.endsWith(".pages.dev")&&seg?location.origin+"/"+seg+"/":"";
+if(HERE&&!me)set("dashUrl",HERE);
+const base=()=>{if(HERE)return HERE;const b=get("dashUrl").match(/^(https:\/\/[^\/]+\.pages\.dev\/[^\/#?]+\/)/);return b?b[1]:""};
+const target=a=>{const b=base();return b&&a.dataset.sub!==undefined?b+a.dataset.sub:""};
+document.querySelectorAll(".sitenav a").forEach(a=>{const t=target(a);if(t)a.href=t});
 const pass=()=>{const d={};for(const k in KEYS){const v=get(k);if(v)d[k]=v}return Object.keys(d).length?"#sn="+encodeURIComponent(JSON.stringify(d)):""};
 document.querySelectorAll(".sitenav a").forEach(a=>a.onclick=e=>{
   if(a.classList.contains("on"))return;
   e.preventDefault();
-  let u=a.getAttribute("href");
-  if(a.classList.contains("savedlink")){
+  let u=target(a)||a.getAttribute("href");
+  if(!target(a)&&a.classList.contains("savedlink")){
     const k=a.dataset.key,name=a.dataset.name;
     u=get(k);
     if(!u||e.altKey){
@@ -148,7 +155,8 @@ document.querySelectorAll(".sitenav a").forEach(a=>a.onclick=e=>{
       set(k,u);
     }
   }
-  location.href=u.replace(/#.*$/,"")+pass();
+  u=u.replace(/#.*$/,"");
+  location.href=new URL(u,location.href).origin===location.origin?u:u+pass();
 });
 })();
 </script>
