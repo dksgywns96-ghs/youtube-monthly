@@ -341,7 +341,7 @@ def fetch_month(month, region, genre="0", pool=()):
     err = None  # 중간에 사용량이 끝나도 그때까지 찾은 것은 버리지 않음
     for wi, (after, before) in enumerate(month_windows(month)):
       g = groups[wi]
-      for extra in ([None] if genre in ("anim", "20") else [None, g]):  # 애니 · 게임은 구간마다 1번(사용량 절반)
+      for extra in ([None] if genre in ("anim", "20") or wi % 2 else [None, g]):  # 애니 · 게임은 구간마다 1번, 전체는 검색어 묶음 검색을 4구간 중 2구간만(사용자 결정 A · 2026-12-07)
         if err:
             break
         try:

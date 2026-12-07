@@ -19,8 +19,8 @@ if not os.environ["SITE_PASSWORD"]:
     sys.exit("SITE_PASSWORD 환경변수(공개 사이트 비밀번호)가 필요해요.")
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 MAX_UNITS = int(os.environ.get("MAX_UNITS", "9000"))  # 하루 10,000 중 이만큼만 씀(나머지는 내 컴퓨터 앱용)
-REFRESH_HOURS = {"0": 20, "anim": 44}  # 이번 달 목록을 다시 가져오는 간격
-COST = {"0": 900, "anim": 420}  # 목록 하나 가져올 때 대략 드는 사용량(전체는 후보 확인이 늘어 830 → 900)
+REFRESH_HOURS = {"0": 20, "anim": 44, "20": 72}  # 이번 달 목록을 다시 가져오는 간격
+COST = {"0": 700, "anim": 420, "20": 420}  # 목록 하나 가져올 때 대략 드는 사용량(전체: 두 번째 검색을 2구간만 해서 900 → 700 · 게임: 72시간마다 · 2026-12-07 결정 A)
 EXTRA_COST = 600  # 하루 한 번: 인기 급상승 6개국(약 100) + 큰 채널 업로드(약 300) + 기준 채널 업로드(약 150) 여유 포함
 PREBUILT_GENRES = list(REFRESH_HOURS)
 out = os.path.abspath(os.environ.get("SITE_DIR") or os.path.join(S.BASE, "site"))
@@ -107,6 +107,8 @@ todo += [(cur, r, "0") for r in S.REGIONS if cur_needs("0", load_cache(cur, r, "
 todo += [(past[0], r, "0") for r in S.REGIONS if past_needs(past[0], load_cache(past[0], r, "0"))]
 todo += [(cur, r, "anim") for r in S.REGIONS if cur_needs("anim", load_cache(cur, r, "anim"))]
 todo += [(past[0], r, "anim") for r in S.REGIONS if past_needs(past[0], load_cache(past[0], r, "anim"))]
+todo += [(cur, r, "20") for r in S.REGIONS if cur_needs("20", load_cache(cur, r, "20"))]
+todo += [(past[0], r, "20") for r in S.REGIONS if past_needs(past[0], load_cache(past[0], r, "20"))]
 for mo in past[1:]:
     for g in PREBUILT_GENRES:
         todo += [(mo, r, g) for r in S.REGIONS if past_needs(mo, load_cache(mo, r, g))]
