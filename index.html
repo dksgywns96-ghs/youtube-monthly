@@ -343,7 +343,7 @@ function render(metaOnly){
   renderChips();
   const k={views:x=>-x.views,likes:x=>-(x.likes||0),comments:x=>-(x.comments||0),new:x=>-Date.parse(x.published),old:x=>Date.parse(x.published)}[so];
   a.sort((x,y)=>k(x)-k(y));
-  $('meta').innerHTML=`${DATA.demo?'<span class="note">샘플 데이터예요(실제 영상 아님).</span>':''}${DATA.partial?'<span class="note">사용량이 중간에 끝나 일부만 가져왔어요. 초기화 뒤 다시 열면 이어서 채워요.</span>':''}<b>${summary()}</b><br>${a.length}개 표시 · ${STATIC?'자동 갱신':DATA.cached?'저장된 결과':'방금 가져옴'}`;
+  $('meta').innerHTML=`${DATA.demo?'<span class="note">샘플 데이터예요(실제 영상 아님).</span>':''}${DATA.partial?'<span class="note">사용량이 중간에 끝나 일부만 가져왔어요. 초기화 뒤 다시 열면 이어서 채워요.</span>':''}<b>${summary()}</b><br>${a.length}개 표시 · ${STATIC?'자동 갱신':DATA.cached?'저장된 결과':'방금 가져옴'}${DATA.src?` · 후보 출처: 검색 ${DATA.src.search} · 인기 급상승·큰 채널 새 영상 ${DATA.src.extra} · 예전 후보 ${DATA.src.pool}`:''}`;
   if(metaOnly)return;
   $('list').innerHTML=a.length?`<div class="board"><div class="head"><span class="rank">순위</span><span></span><span>영상</span><span class="right">조회수</span><span class="right likes">좋아요</span></div>`+a.map(x=>`<div class="row"><span class="rank">${x.rank}</span>
    <a class="tlink" href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${x.thumb?`<img class="thumb lg${x.short?' v':''}" loading="lazy" src="${esc(x.thumb)}" alt="">`:`<span class="thumb lg${x.short?' v':''}"></span>`}</a>

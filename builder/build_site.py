@@ -2,11 +2,16 @@
 """공개용 정적 사이트를 만든다(보기 전용, 사이트에 API 키 없음).
 - 이미 공개된 데이터를 먼저 풀어 이어 받는다(매일 GitHub 자동 실행과 내 컴퓨터가 서로 덮어쓰지 않게).
 - 이번 달 + 지난 N개월 x 7개 탭 x (전체·애니메이션) 목록을 하루 사용량 한도(MAX_UNITS) 안에서 채우고 갱신한다.
-  순서: 이번 달 '전체'(하루마다) → 이번 달 '애니메이션'(이틀마다) → 아직 없거나 중간에 끊긴 지난달.
+  후보: 검색(search.list) + 인기 급상승 + 큰 채널 새 영상(server.extra_candidates · 2026-12-07).
+  순서: 이번 달 '전체'(하루마다) → 지난달 '전체' 다시 받기 → 이번 달 '애니메이션'(이틀마다) → 지난달 '애니메이션'
+        → 더 지난 달 중 덜 찬 것(최근 달부터).
+  지난달 다시 받기: 달이 끝난 뒤 3일째 · 7일째에 한 번씩 전체로 다시(조회수 갱신), 그 뒤엔 고정.
+  덜 찬 달: 없음 · 중간에 끊김 · 옛 형식(pool 없음) · 달이 끝나기 전에 받은 채로 굳은 달 → 다시 채움.
 - 사용: SITE_PASSWORD=... [YOUTUBE_API_KEY=...] [MAX_UNITS=9000] [SITE_DIR=출력폴더] python3 build_site.py [개월수=6]
 """
 import glob, json, os, shutil, subprocess, sys
-from datetime import datetime
+from datetime import datetime, timedelta
+os.environ["YM_EXTRA"] = "1"  # 검색 밖 후보(인기 급상승 · 큰 채널 새 영상) 켜기
 import server as S
 
 os.environ["SITE_PASSWORD"] = os.environ.get("SITE_PASSWORD", "").strip()
@@ -15,7 +20,8 @@ if not os.environ["SITE_PASSWORD"]:
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 MAX_UNITS = int(os.environ.get("MAX_UNITS", "9000"))  # 하루 10,000 중 이만큼만 씀(나머지는 내 컴퓨터 앱용)
 REFRESH_HOURS = {"0": 20, "anim": 44}  # 이번 달 목록을 다시 가져오는 간격
-COST = {"0": 830, "anim": 420}  # 목록 하나 가져올 때 대략 드는 사용량
+COST = {"0": 900, "anim": 420}  # 목록 하나 가져올 때 대략 드는 사용량(전체는 후보 확인이 늘어 830 → 900)
+EXTRA_COST = 450  # 하루 한 번: 인기 급상승 6개국(약 100) + 큰 채널 업로드 목록(약 300) 여유 포함
 PREBUILT_GENRES = list(REFRESH_HOURS)
 out = os.path.abspath(os.environ.get("SITE_DIR") or os.path.join(S.BASE, "site"))
 plain = os.path.join(S.BASE, "plain", "data")  # 암호화 전 원본(공개 안 됨)
@@ -63,21 +69,58 @@ def load_cache(mo, r, g):
         return None
 
 
+def month_end(mo):
+    y, m = map(int, mo.split("-"))
+    return datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=S.KST)
+
+
+def fetched(d):
+    try:
+        return datetime.fromisoformat(d["fetchedAt"])
+    except (KeyError, ValueError, TypeError):
+        return datetime(2000, 1, 1, tzinfo=S.KST)
+
+
+def past_needs(mo, d):
+    """지난달 목록을 다시 받아야 하나: 없음 · 끊김 · 옛 형식 · 달이 끝난 뒤 3일째/7일째 갱신 전."""
+    if not d or d.get("partial") or "pool" not in d:
+        return True
+    end = month_end(mo)
+    for k in (3, 7):  # 달이 끝난 뒤 k일째(한국시간 0시)
+        due = end + timedelta(days=k - 1)
+        if now >= due and fetched(d) < due:
+            return True
+    return False
+
+
+def cur_needs(g, d):
+    return not d or d.get("partial") or S.data_age(d) > REFRESH_HOURS[g] * 3600
+
+
 todo = []
-for g in PREBUILT_GENRES:  # 이번 달: 오래된 것만 다시
-    for r in S.REGIONS:
-        d = load_cache(cur, r, g)
-        if not d or d.get("partial") or S.data_age(d) > REFRESH_HOURS[g] * 3600:
-            todo.append((cur, r, g))
-for mo in past:  # 지난달: 없거나 중간에 끊긴 것만
+todo += [(cur, r, "0") for r in S.REGIONS if cur_needs("0", load_cache(cur, r, "0"))]
+todo += [(past[0], r, "0") for r in S.REGIONS if past_needs(past[0], load_cache(past[0], r, "0"))]
+todo += [(cur, r, "anim") for r in S.REGIONS if cur_needs("anim", load_cache(cur, r, "anim"))]
+todo += [(past[0], r, "anim") for r in S.REGIONS if past_needs(past[0], load_cache(past[0], r, "anim"))]
+for mo in past[1:]:
     for g in PREBUILT_GENRES:
-        for r in S.REGIONS:
-            d = load_cache(mo, r, g)
-            if not d or d.get("partial"):
-                todo.append((mo, r, g))
+        todo += [(mo, r, g) for r in S.REGIONS if past_needs(mo, load_cache(mo, r, g))]
 print(f"가져올 목록 {len(todo)}개, 오늘 쓸 수 있는 양 {MAX_UNITS - S.quota_used()}")
 
-# 3) 한도 안에서 가져오기
+# 3) 검색 밖 후보를 먼저 한 번 가져옴(하루 한 번 · 오늘 '전체' 목록을 받을 달만)
+for mo in dict.fromkeys(mo for mo, r, g in todo if g == "0" and mo in (cur, past[0])):
+    if S.quota_used() + EXTRA_COST + COST["0"] > MAX_UNITS:
+        break
+    try:
+        for r in S.REGIONS:
+            if r != "ALL":
+                S.trending(r)
+        print("검색 밖 후보", mo, "큰 채널 새 영상", len(S.channel_uploads(mo)), "· 사용량", S.quota_used())
+    except S.ApiError as e:
+        print("검색 밖 후보 건너뜀", mo, e.code)
+        break
+
+# 4) 한도 안에서 가져오기
 for mo, r, g in todo:
     if S.quota_used() + COST[g] > MAX_UNITS:
         print("오늘 쓸 양을 다 써서 여기서 멈춰요. 나머지는 다음 날 이어서 가져와요.")
@@ -94,7 +137,7 @@ for mo, r, g in todo:
     if d.get("partial"):
         break
 
-# 4) 원본 파일 만들기(캐시에 있는 이번 달·지난 N개월 전부)
+# 5) 원본 파일 만들기(캐시에 있는 이번 달·지난 N개월 전부)
 shutil.rmtree(plain, ignore_errors=True)
 os.makedirs(plain)
 months = set()
@@ -116,7 +159,7 @@ with open(os.path.join(plain, "manifest.json"), "w", encoding="utf-8") as fh:
     json.dump(manifest, fh, ensure_ascii=False)
 print("원본 준비 완료:", manifest["months"], "오늘 사용량", S.quota_used())
 
-# 5) 암호화 + 페이지 파일
+# 6) 암호화 + 페이지 파일
 node(plain, os.path.join(out, "data"))
 for f in ("index.html", "search_terms.json"):
     src = os.path.join(S.BASE, f)

@@ -63,6 +63,14 @@ def stats_add(found, top_ids):
     with open(STATS_FILE, "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False, indent=1)
 GENRES = {"0": "전체", "anim": "애니메이션", "10": "음악", "20": "게임"}
+
+# ---------- 검색 말고 다른 후보(2026-12-07 · 검색이 큰 영상을 놓치는 문제 보완) ----------
+# 공개판 빌드(build_site.py)만 켬. 내 컴퓨터 앱은 사용량을 아끼려고 끔.
+EXTRA = os.environ.get("YM_EXTRA") == "1"
+TREND_CATS = ["1", "2", "10", "15", "17", "20", "22", "23", "24", "25", "26", "27", "28"]  # 안 되는 분류는 건너뜀
+TREND_PAGES = 4        # 인기 급상승 전체: 50개 x 4쪽 = 200개
+CHANNEL_MAX = 300      # 최근 목록에 자주 든 채널 수(업로드 목록 확인 · 1곳 1)
+EXTRA_FILE = os.path.join(CACHE_DIR, "_extra.json")  # 하루 동안 다시 쓰는 결과(태평양시 날짜 기준)
 LOCK = threading.Lock()
 
 os.makedirs(CACHE_DIR, exist_ok=True)
@@ -166,6 +174,117 @@ def month_windows(month):
     return [(fmt(start + span * i / SLICES), fmt(start + span * (i + 1) / SLICES)) for i in range(SLICES)]
 
 
+def _extra_load():
+    try:
+        with open(EXTRA_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        if d.get("day") == quota_day():
+            return d
+    except (OSError, ValueError):
+        pass
+    return {"day": quota_day()}
+
+
+def _extra_save(d):
+    with open(EXTRA_FILE, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+
+
+def trending(region):
+    """그 나라 인기 급상승(전체 200개 + 분류별 50개씩) 영상 번호와 올린 시각. 하루 한 번만 가져옴(나라당 약 17)."""
+    d = _extra_load()
+    t = d.setdefault("trend", {})
+    if region in t:
+        return t[region]
+    out = {}
+
+    def grab(params, pages):
+        tok = None
+        for _ in range(pages):
+            try:
+                v = yt_get("videos", {"part": "snippet", "chart": "mostPopular", "regionCode": region, "maxResults": 50,
+                                      **params, **({"pageToken": tok} if tok else {})})
+            except ApiError as e:
+                if e.code == "quota":
+                    raise
+                return  # 그 나라에서 안 되는 분류 등은 건너뜀
+            quota_add(1)
+            for x in v.get("items", []):
+                out[x["id"]] = x.get("snippet", {}).get("publishedAt", "")
+            tok = v.get("nextPageToken")
+            if not tok:
+                return
+
+    grab({}, TREND_PAGES)
+    for c in TREND_CATS:
+        grab({"videoCategoryId": c}, 1)
+    t[region] = [[k, p] for k, p in out.items()]
+    _extra_save(d)
+    return t[region]
+
+
+def channel_uploads(month):
+    """최근 석 달 목록에 자주 든 채널(상위 CHANNEL_MAX곳)의 업로드 목록에서 그 달에 올라온 영상.
+    결과: {영상 번호: [그 채널이 들었던 탭들]}. 하루 · 달마다 한 번만 가져옴(채널당 1)."""
+    d = _extra_load()
+    u = d.setdefault("uploads", {})
+    if month in u:
+        return u[month]
+    files = [(m.group(1), m.group(2), fn) for fn in os.listdir(CACHE_DIR)
+             for m in [re.fullmatch(r"(\d{4}-\d{2})_([A-Z]+)(?:_g\w+)?\.v2\.json", fn)] if m]
+    recent = sorted({mo for mo, _, _ in files if mo <= month}, reverse=True)[:3]
+    cnt, regs = {}, {}
+    for mo, reg, fn in files:
+        if mo not in recent:
+            continue
+        try:
+            with open(os.path.join(CACHE_DIR, fn), encoding="utf-8") as f:
+                items = json.load(f).get("items", [])
+        except (OSError, ValueError):
+            continue
+        for x in items:
+            cid = x.get("channelId") or ""
+            if cid.startswith("UC"):
+                cnt[cid] = cnt.get(cid, 0) + 1
+                regs.setdefault(cid, set()).add(reg)
+    lo, hi = month_range(month)
+    vids = {}
+    for cid in sorted(cnt, key=lambda c: -cnt[c])[:CHANNEL_MAX]:
+        try:
+            v = yt_get("playlistItems", {"part": "contentDetails", "playlistId": "UU" + cid[2:], "maxResults": 50})
+        except ApiError as e:
+            if e.code == "quota":
+                raise
+            continue
+        quota_add(1)
+        for x in v.get("items", []):
+            cd = x.get("contentDetails", {})
+            if cd.get("videoId") and lo <= cd.get("videoPublishedAt", "") < hi:
+                vids[cd["videoId"]] = sorted(regs[cid])
+    u[month] = vids
+    _extra_save(d)
+    return vids
+
+
+def extra_candidates(month, region, genre="0"):
+    """검색 밖 후보: 인기 급상승(그 나라 · 전 세계는 여러 나라 합침) + 큰 채널 새 영상. 전체(장르 0)만."""
+    if not EXTRA or genre != "0":
+        return []
+    now = datetime.now(KST)
+    prev = (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    if month < prev:  # 급상승 · 최근 업로드는 이번 달과 지난달에만 쓸모 있음
+        return []
+    lo, hi = month_range(month)
+    ids = []
+    try:
+        for r in ([x for x in REGIONS if x != "ALL"] if region == "ALL" else [region]):
+            ids += [v for v, p in trending(r) if lo <= p < hi]
+        ids += [v for v, rs in channel_uploads(month).items() if region == "ALL" or region in rs]
+    except ApiError:
+        pass  # 사용량이 끝나면 검색 결과만으로 만듦
+    return list(dict.fromkeys(ids))
+
+
 def fetch_month(month, region, genre="0", pool=()):
     ids = []
     groups = term_groups(region)
@@ -193,7 +312,11 @@ def fetch_month(month, region, genre="0", pool=()):
         e[0] += 1
         e[1].update(got)
         ids += [v for v in got if v not in ids]
+    n_search = len(ids)
     seen = set(ids)
+    extra = [v for v in extra_candidates(month, region, genre) if v not in seen] if not err else []
+    ids += extra
+    seen.update(extra)
     ids += [p for p in pool if p not in seen]  # 예전에 찾은 후보도 다시 확인(검색 결과가 매번 달라 빠지는 것 방지)
     items = []
     if not ids and err:
@@ -239,6 +362,7 @@ def fetch_month(month, region, genre="0", pool=()):
     checked = {z["id"] for z in items}
     return {"month": month, "region": region, "genre": genre, "fetchedAt": datetime.now(timezone.utc).isoformat(),
             "items": items[:TOP_N],
+            "src": {"search": n_search, "extra": len(extra), "pool": len(ids) - n_search - len(extra)},  # 후보 출처(개수)
             # 조회수 확인을 못 한 후보도 다음에 다시 확인하도록 남김
             "pool": [z["id"] for z in items[:300]] + ([v for v in ids if v not in checked] if err else []),
             **({"partial": True} if err else {})}
