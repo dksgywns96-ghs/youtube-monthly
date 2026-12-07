@@ -36,7 +36,10 @@ input[type=search]{flex:1;min-width:140px}
 details{margin:8px 0}summary{cursor:pointer;color:var(--btn)}
 ol{padding-left:20px}
 @media (max-width:640px){.item{grid-template-columns:28px 1fr;}.th{width:100%;grid-column:2}.item>div:last-child{grid-column:2}}
-.sitenav{position:relative;z-index:10;display:flex;gap:6px;max-width:960px;margin:0 auto;padding:12px 16px 0}.sitenav a{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-size:14px;white-space:nowrap}.sitenav a.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.sitenav{position:relative;z-index:10;display:flex;gap:6px;max-width:960px;margin:0 auto;padding:12px 16px 0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.sitenav::-webkit-scrollbar{display:none}
+.sitenav a{flex:0 0 auto;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-size:14px;white-space:nowrap}
+.sitenav a.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}.modal.on{display:flex}
 .mbox{position:relative;background:var(--card);color:var(--ink);border-radius:14px;width:min(640px,100%);max-height:92vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3)}
 .mbox .x{position:absolute;right:10px;top:10px;z-index:2;width:34px;height:34px;padding:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;border:0;font-size:16px}
@@ -51,7 +54,28 @@ ol{padding-left:20px}
 </head>
 <body>
 <div class="lock" id="lock"><form id="lockf"><b>🔒 비밀번호를 입력하세요</b><input type="password" id="pw" autocomplete="current-password" placeholder="비밀번호"><button class="primary" style="width:100%">열기</button><div class="sub" id="lockmsg" style="margin-top:8px"></div></form></div>
-<nav class="sitenav"><a href="https://dksgywns96-ghs.github.io/youtube-monthly/" class="on">📺 월별 인기 영상</a><a href="https://comment-analyzer-x6c3.onrender.com/">💬 댓글 분석</a><a href="#" class="dashlink" title="트렌드 대시보드 (비공개 링크 필요)">📈 트렌드 대시보드</a></nav><script>document.querySelectorAll(".dashlink").forEach(a=>a.onclick=e=>{e.preventDefault();let u="";try{u=localStorage.getItem("dashUrl")||""}catch(_){}if(!u||e.altKey){u=(prompt("트렌드 대시보드의 비공개 링크를 붙여 넣으세요.\n(이 브라우저에만 저장됩니다. 바꾸려면 Alt(Option)를 누른 채 클릭)",u)||"").trim();if(!/^https:\/\//.test(u)){if(u)alert("https:// 로 시작하는 링크를 넣어 주세요.");return}try{localStorage.setItem("dashUrl",u)}catch(_){}}location.href=u})</script>
+<nav class="sitenav">
+<a href="https://dksgywns96-ghs.github.io/youtube-monthly/" class="on">📺 월별 인기 영상</a>
+<a href="https://comment-analyzer-x6c3.onrender.com/">💬 댓글 분석</a>
+<a href="#" class="savedlink" data-key="dashUrl" data-name="트렌드 대시보드" data-https="1" title="트렌드 대시보드 (비공개 링크 필요)">📈 트렌드 대시보드</a>
+<a href="https://dksgywns96-ghs.github.io/trend-keyword-rank/">🔑 키워드 랭킹</a>
+<a href="#" class="savedlink" data-key="dlUrl" data-name="유튜브 다운로더" data-https="0" title="유튜브 다운로더 (내 맥이 켜져 있어야 열려요)">⬇️ 유튜브 다운로더</a>
+</nav>
+<script>
+document.querySelectorAll(".sitenav .savedlink").forEach(a=>a.onclick=e=>{
+  if(a.classList.contains("on"))return;
+  e.preventDefault();
+  const k=a.dataset.key,name=a.dataset.name,https=a.dataset.https==="1";
+  let u="";try{u=localStorage.getItem(k)||""}catch(_){}
+  if(!u||e.altKey){
+    u=(prompt(name+"의 링크를 붙여 넣으세요.\n(이 브라우저에만 저장됩니다. 바꾸려면 Alt(Option)를 누른 채 클릭)",u)||"").trim();
+    const ok=https?/^https:\/\//.test(u):/^https?:\/\//.test(u);
+    if(!ok){if(u)alert((https?"https://":"http:// 또는 https://")+" 로 시작하는 링크를 넣어 주세요.");return}
+    try{localStorage.setItem(k,u)}catch(_){}
+  }
+  location.href=u;
+});
+</script>
 <div class="wrap">
 <div class="head"><h1>📺 월별 인기 영상</h1><div class="quota" id="quota"></div></div>
 <div class="tabs" id="tabs"></div>
