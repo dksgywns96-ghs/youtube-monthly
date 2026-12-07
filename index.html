@@ -11,6 +11,9 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
 .wrap{max-width:960px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:8px 0 12px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:4px 10px;flex-wrap:wrap}.head h1{margin-right:auto}
+.quota{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap;cursor:help}.quota:empty{display:none}.quota b{color:var(--ink)}
+.qbar{width:56px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.qbar i{display:block;height:100%;background:var(--btn)}.quota.hi .qbar i{background:var(--accent)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 select,input,button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 button{cursor:pointer}button.primary{background:var(--btn);color:#fff;border-color:var(--btn)}
@@ -38,7 +41,7 @@ ol{padding-left:20px}
 <body>
 <div class="lock" id="lock"><form id="lockf"><b>🔒 비밀번호를 입력하세요</b><input type="password" id="pw" autocomplete="current-password" placeholder="비밀번호"><button class="primary" style="width:100%">열기</button><div class="sub" id="lockmsg" style="margin-top:8px"></div></form></div>
 <div class="wrap">
-<h1>📺 월별 인기 영상</h1>
+<div class="head"><h1>📺 월별 인기 영상</h1><div class="quota" id="quota"></div></div>
 <div class="tabs" id="tabs"></div>
 <div class="bar">
   <select id="month" title="월 선택"></select>
@@ -54,6 +57,16 @@ ol{padding-left:20px}
 </div>
 <script>
 const $=id=>document.getElementById(id);
+const QL=10000;let QOUT=false;// 하루 무료 한도. 구글은 실제 사용량을 알려주지 않아 이 사이트에서 쓴 양을 직접 셈(추정치)
+const ptDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(new Date());
+const resetH=()=>/PDT/.test(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',timeZoneName:'short'}).format(new Date()))?4:5;
+function lq(){let q={};try{q=JSON.parse(localStorage.ym_q||'{}')}catch(e){}return q.day===ptDay()?q:{day:ptDay(),used:0}}
+function lqAdd(n,out){const q=lq();q.used+=n;if(out)q.out=1;try{localStorage.ym_q=JSON.stringify(q)}catch(e){}showQuota()}
+function showQuota(){const el=$('quota');if(!el||!ST)return;let used,who;
+  if(STATIC){const q=lq();used=q.used;if(q.out)QOUT=true;who='이 브라우저에서 쓴 양'}else{used=ST.quotaUsed||0;who='이 컴퓨터 앱에서 쓴 양'}
+  const pct=QOUT?100:Math.min(100,used/QL*100),h=resetH();el.classList.toggle('hi',pct>=80);
+  el.title=`${who}이에요(추정치). 공개 사이트와 내 컴퓨터 앱은 같은 하루 한도 ${QL.toLocaleString()}을 나눠 써요. 새 달·탭 하나를 가져오면 약 404 소모. 매일 한국시간 오후 ${h}시 초기화.`;
+  el.innerHTML=QOUT?`오늘 사용량 <b>소진</b><span class="qbar"><i style="width:100%"></i></span>오후 ${h}시 초기화`:`오늘 사용량 <b>${used.toLocaleString()}</b> / ${QL.toLocaleString()}<span class="qbar"><i style="width:${pct}%"></i></span>오후 ${h}시 초기화`}
 let STATIC=false,MAN=null,REG='ALL',GEN='0',ST=null, DATA=null, DEMO=false;
 const fmt=n=>n==null?'-':n>=1e8?(n/1e8).toFixed(1)+'억':n>=1e4?(n/1e4).toFixed(n>=1e5?0:1)+'만':n.toLocaleString();
 const dur=s=>{const m=Math.floor(s/60),x=s%60,h=Math.floor(m/60);return h?`${h}:${String(m%60).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
@@ -75,9 +88,9 @@ async function unlock(){
 const dur8601=s=>{const m=/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(s||'');if(!m)return 0;const[d,h,mi,x]=m.slice(1).map(v=>+v||0);return d*86400+h*3600+mi*60+x};
 async function yt(path,params){
   const r=await fetch(`https://www.googleapis.com/youtube/v3/${path}?`+new URLSearchParams({...params,key:APIKEY}));
-  if(r.ok)return r.json();
+  if(r.ok){lqAdd(path==='search'?100:1);return r.json()}
   let j={};try{j=await r.json()}catch(e){}const reason=j.error?.errors?.[0]?.reason||'';
-  if(/quota|limit/i.test(reason))throw new Error('오늘 쓸 수 있는 무료 사용량을 다 썼어요. 내일 오후 4~5시경(한국시간) 초기화돼요.');
+  if(/quota|limit/i.test(reason)){lqAdd(0,true);throw new Error('오늘 쓸 수 있는 무료 사용량을 다 썼어요. 내일 오후 4~5시경(한국시간) 초기화돼요.')}
   throw new Error('YouTube 오류: '+(j.error?.message||r.status))}
 async function liveFetch(mo,region,gen){
   const [y,m]=mo.split('-').map(Number);const iso=d=>d.toISOString().replace(/\.\d{3}Z/,'Z');
@@ -143,12 +156,12 @@ async function load(refresh){
   let r,j;
   if(STATIC){try{j=await staticLoad($('month').value,REG,refresh,GEN);r={ok:true}}catch(e){r={ok:false};j={message:e.message}}}
   else{r=await fetch('/api/videos?'+p);j=await r.json()}
-  if(!r.ok){DATA=null;$('list').innerHTML=`<div class="empty">⚠ ${esc(j.message||'오류')}</div>`;
+  if(!r.ok){DATA=null;if(j.error==='quota')QOUT=true;$('list').innerHTML=`<div class="empty">⚠ ${esc(j.message||'오류')}</div>`;
     if(j.error==='needs_key'||j.error==='bad_key'||j.error==='not_enabled')showSetup(j.message);refreshStatus();return}
   DATA=j;render();refreshStatus();
 }
-async function refreshStatus(){if(STATIC){if(DATA)render(true);return}ST=await (await fetch('/api/status?region='+REG)).json();
-  const cur=$('month').value;[...$('month').options].forEach(o=>{const base=o.textContent.replace(' ✓','');o.textContent=base+(ST.cached.includes(o.value)?' ✓':'')});$('month').value=cur;
+async function refreshStatus(){if(STATIC){showQuota();if(DATA)render(true);return}ST=await (await fetch('/api/status?region='+REG)).json();
+  const cur=$('month').value;[...$('month').options].forEach(o=>{const base=o.textContent.replace(' ✓','');o.textContent=base+(ST.cached.includes(o.value)?' ✓':'')});$('month').value=cur;showQuota();
   if(DATA)render(true)}
 function render(metaOnly){
   if(!DATA)return;
@@ -158,7 +171,7 @@ function render(metaOnly){
   if(q)a=a.filter(x=>(x.title+x.channel).toLowerCase().includes(q));
   const k={views:x=>-x.views,likes:x=>-(x.likes||0),comments:x=>-(x.comments||0),new:x=>-Date.parse(x.published),old:x=>Date.parse(x.published)}[so];
   a.sort((x,y)=>k(x)-k(y));
-  $('meta').innerHTML=`${DATA.demo?'<b>⚠ 샘플 데이터예요(실제 영상 아님).</b> ':''}${a.length}개 표시 · ${DATA.cached?'저장된 결과':'방금 가져옴'} (${new Date(DATA.fetchedAt).toLocaleString('ko-KR')})${STATIC?'':` · 오늘 쓴 무료 사용량 약 ${ST.quotaUsed}/${ST.quotaLimit}`}`;
+  $('meta').innerHTML=`${DATA.demo?'<b>⚠ 샘플 데이터예요(실제 영상 아님).</b> ':''}${a.length}개 표시 · ${DATA.cached?'저장된 결과':'방금 가져옴'} (${new Date(DATA.fetchedAt).toLocaleString('ko-KR')})`;
   if(metaOnly)return;
   $('list').innerHTML=a.length?a.map(x=>`<div class="item"><div class="rank">${x.rank}</div>
    <a class="th" href="${esc(x.url)}" target="_blank" rel="noopener">${x.thumb?`<img loading="lazy" src="${esc(x.thumb)}" alt="">`:''}<span class="badge">${x.short?'Shorts ':''}${dur(x.duration)}</span></a>
