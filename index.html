@@ -263,7 +263,21 @@ function fillCat(){const s=$('genre');if(!s||!ST)return;const zk=`${$('month').v
 async function zeroCounts(){// 애니·게임 목록을 볼 때도 '전체' 목록 카테고리 개수를 보여 주려고(공개판: 이미 만든 목록만 읽음 · 사용량 없음)
   const mo=$('month').value,r=REG,zk=`${mo}|${r}`;if(!STATIC||GEN==='0'||ZERO&&ZERO.key===zk)return;
   try{const d=await staticLoad(mo,r,'0');if(`${$('month').value}|${REG}`===zk){ZERO={key:zk,cnt:catCount(d.items)};fillCat()}}catch(e){}}
-function renderChips(){fillCat();
+// 바로가기 주소(2026-12-08): ?country=KR&month=2026-12&cat=anim&len=s
+// cat: all(모든 카테고리) · anim(애니메이션 TOP 100) · game(게임 TOP 100) · 숫자(전체 목록을 YouTube 카테고리로 거르기 · 예: 22=인물·블로그, 1=영화·애니, 20=게임)
+// len: s(4분 미만) · m(4~20분) · l(20분 초과). 주소 값이 맞지 않으면 무시하고 평소처럼(마지막 선택) 열어요.
+const CATQ={all:'0',anim:'anim',game:'20',music:'10'},QCAT={'0':'all',anim:'anim','20':'game','10':'music'};
+function fromURL(){const u=new URLSearchParams(location.search);
+  const c=(u.get('country')||'').toUpperCase();if(c in ST.regions){REG=c;$('region').value=c}
+  const mo=u.get('month');if(mo&&[...$('month').options].some(o=>o.value===mo))$('month').value=mo;
+  const k=(u.get('cat')||'').toLowerCase();
+  if(k in CATQ&&GENS.includes(CATQ[k])){GEN=CATQ[k];CAT=''}else if(/^\d{1,2}$/.test(k)){GEN='0';CAT=k}
+  const l=u.get('len');if(l in LENS)LEN=l;
+  fillCat()}
+function toURL(){const p=new URLSearchParams(location.search);
+  p.set('country',REG);p.set('month',$('month').value);p.set('cat',CAT||QCAT[GEN]||GEN);if(LEN)p.set('len',LEN);else p.delete('len');
+  const q='?'+p.toString();if(q!==location.search)history.replaceState(null,'',location.pathname+q)}
+function renderChips(){fillCat();toURL();
   const c=(on,attr,label)=>`<button class="chip${on?' on':''}" ${attr}>${label}</button>`;
   $('fchips').innerHTML=c(!LEN,'data-len=""','모든 길이')+Object.entries(LENS).map(([k,[n]])=>c(LEN===k,`data-len="${k}"`,n)).join('')}
 function summary(){const it=DATA.items;if(!it.length)return'';const p=[];
@@ -307,6 +321,7 @@ async function init(){
   REG=localStorage.ym_region in ST.regions?localStorage.ym_region:'ALL';
   $('region').innerHTML=Object.entries(ST.regions).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');
   $('region').value=REG;$('region').onchange=e=>{REG=e.target.value;load()};
+  fromURL();
   if(!STATIC){const b=document.createElement('button');b.textContent='키 바꾸기';b.className='btn';b.title='YouTube API 키를 새 키로 바꿔요';b.onclick=()=>showSetup('새 YouTube API 키로 바꾸기');$('refresh').after(b)}
   if(!ST.hasKey) showSetup(); else load();
 }
