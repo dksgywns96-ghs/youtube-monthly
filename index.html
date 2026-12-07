@@ -36,10 +36,12 @@ input[type=search]{flex:1;min-width:140px}
 details{margin:8px 0}summary{cursor:pointer;color:var(--btn)}
 ol{padding-left:20px}
 @media (max-width:640px){.item{grid-template-columns:28px 1fr;}.th{width:100%;grid-column:2}.item>div:last-child{grid-column:2}}
+.sitenav{position:relative;z-index:10;display:flex;gap:6px;max-width:960px;margin:0 auto;padding:12px 16px 0}.sitenav a{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-size:14px;white-space:nowrap}.sitenav a.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 </style>
 </head>
 <body>
 <div class="lock" id="lock"><form id="lockf"><b>🔒 비밀번호를 입력하세요</b><input type="password" id="pw" autocomplete="current-password" placeholder="비밀번호"><button class="primary" style="width:100%">열기</button><div class="sub" id="lockmsg" style="margin-top:8px"></div></form></div>
+<nav class="sitenav"><a href="https://comment-analyzer-x6c3.onrender.com/">💬 댓글 분석</a><a href="https://dksgywns96-ghs.github.io/youtube-monthly/" class="on">📺 월별 인기 영상</a></nav>
 <div class="wrap">
 <div class="head"><h1>📺 월별 인기 영상</h1><div class="quota" id="quota"></div></div>
 <div class="tabs" id="tabs"></div>
@@ -49,7 +51,7 @@ ol{padding-left:20px}
   <select id="shorts" title="Shorts"><option value="all">Shorts 포함</option><option value="no">Shorts 제외</option><option value="only">Shorts만</option></select>
   <select id="sort"><option value="views">조회수순</option><option value="likes">좋아요순</option><option value="comments">댓글순</option><option value="new">최신순</option><option value="old">오래된순</option></select>
   <input type="search" id="q" placeholder="제목·채널 검색">
-  <button id="refresh" title="저장된 결과를 버리고 새로 가져옵니다(사용량 약 404 소모)">새로고침</button>
+  <button id="refresh" title="저장된 결과를 버리고 새로 가져옵니다(사용량 약 800(애니메이션은 400) 소모)">새로고침</button>
 </div>
 <div id="setup" class="note" style="display:none"></div>
 <div class="meta" id="meta"></div>
@@ -65,7 +67,7 @@ function lqAdd(n,out){const q=lq();q.used+=n;if(out)q.out=1;try{localStorage.ym_
 function showQuota(){const el=$('quota');if(!el||!ST)return;let used,who;
   if(STATIC){const q=lq();used=q.used;if(q.out)QOUT=true;who='이 브라우저에서 쓴 양'}else{used=ST.quotaUsed||0;who='이 컴퓨터 앱에서 쓴 양'}
   const pct=QOUT?100:Math.min(100,used/QL*100),h=resetH();el.classList.toggle('hi',pct>=80);
-  el.title=`${who}이에요(추정치). 공개 사이트와 내 컴퓨터 앱은 같은 하루 한도 ${QL.toLocaleString()}을 나눠 써요. 새 달·탭 하나를 가져오면 약 404 소모. 매일 한국시간 오후 ${h}시 초기화.`;
+  el.title=`${who}이에요(추정치). 공개 사이트와 내 컴퓨터 앱은 같은 하루 한도 ${QL.toLocaleString()}을 나눠 써요. 새 달·탭 하나를 가져오면 약 800(애니메이션은 400) 소모. 매일 한국시간 오후 ${h}시 초기화.`;
   el.innerHTML=QOUT?`오늘 사용량 <b>소진</b><span class="qbar"><i style="width:100%"></i></span>오후 ${h}시 초기화`:`오늘 사용량 <b>${used.toLocaleString()}</b> / ${QL.toLocaleString()}<span class="qbar"><i style="width:${pct}%"></i></span>오후 ${h}시 초기화`}
 let STATIC=false,MAN=null,REG='ALL',GEN='0',ST=null, DATA=null, DEMO=false;
 const fmt=n=>n==null?'-':n>=1e8?(n/1e8).toFixed(1)+'억':n>=1e4?(n/1e4).toFixed(n>=1e5?0:1)+'만':n.toLocaleString();
@@ -92,27 +94,29 @@ async function yt(path,params){
   let j={};try{j=await r.json()}catch(e){}const reason=j.error?.errors?.[0]?.reason||'';
   if(/quota|limit/i.test(reason)){lqAdd(0,true);throw new Error('오늘 쓸 수 있는 무료 사용량을 다 썼어요. 내일 오후 4~5시경(한국시간) 초기화돼요.')}
   throw new Error('YouTube 오류: '+(j.error?.message||r.status))}
-async function liveFetch(mo,region,gen){
+async function liveFetch(mo,region,gen,pool=[]){
   const [y,m]=mo.split('-').map(Number);const iso=d=>d.toISOString().replace(/\.\d{3}Z/,'Z');
   const S=4,t0=Date.UTC(y,m-1,1,-9),t1=Math.min(Date.UTC(y,m,1,-9),Date.now()-6e4),sp=(t1-t0)/S;// 진행 중인 달은 지금까지만 나눔(미래 날짜는 유튜브가 거부)
   const ws=[...Array(S).keys()].map(i=>[iso(new Date(Math.floor((t0+i*sp)/1e3)*1e3)),iso(new Date(Math.floor((t0+(i+1)*sp)/1e3)*1e3))]);
-  const rs=await Promise.all(ws.map(([a,b])=>yt('search',{part:'id',type:'video',order:'viewCount',maxResults:50,publishedAfter:a,publishedBefore:b,...(region==='ALL'?{}:{regionCode:region}),...(gen==='anim'?{q:'animation|cartoon|anime|애니메이션|애니'}:gen&&gen!=='0'?{videoCategoryId:gen}:{})})));
-  const ids=[...new Set(rs.flatMap(s=>(s.items||[]).map(i=>i.id?.videoId).filter(Boolean)))];let items=[];
+  const EXTRA='funny|cute|kids|baby|girl|boy|dog|cat|family|love';// 검색어 없이 찾으면 빠지는 인기 영상이 있어 흔한 단어로 한 번 더 찾음
+  const rs=await Promise.all(ws.flatMap(([a,b])=>(gen==='anim'?[null]:[null,EXTRA]).map(ex=>yt('search',{part:'id',type:'video',order:'viewCount',maxResults:50,publishedAfter:a,publishedBefore:b,...(region==='ALL'?{}:{regionCode:region}),...(gen==='anim'?{q:'animation|cartoon|anime|애니메이션|애니'}:gen&&gen!=='0'?{videoCategoryId:gen}:{}),...(ex?{q:ex}:{})}))));
+  const ids=[...new Set([...rs.flatMap(s=>(s.items||[]).map(i=>i.id?.videoId).filter(Boolean)),...pool])];// 예전에 찾은 후보도 다시 확인let items=[];
   const vs=await Promise.all([...Array(Math.ceil(ids.length/50)).keys()].map(k=>yt('videos',{part:'snippet,statistics,contentDetails,player',id:ids.slice(k*50,k*50+50).join(','),maxWidth:720})));
   const by={};vs.forEach(v=>(v.items||[]).forEach(x=>by[x.id]=x));
   for(const id of ids){const x=by[id];if(!x)continue;const sn=x.snippet||{},st=x.statistics||{},th=sn.thumbnails||{},d=dur8601(x.contentDetails?.duration);
     items.push({id,title:sn.title||'',channel:sn.channelTitle||'',channelId:sn.channelId||'',thumb:(th.medium||th.high||th.default||{}).url||'',views:+st.viewCount||0,likes:st.likeCount!=null?+st.likeCount:null,comments:st.commentCount!=null?+st.commentCount:null,published:sn.publishedAt||'',duration:d,short:d>0&&d<=(x.player?.embedHeight?180:60)&&(x.player?.embedHeight?+x.player.embedHeight>+x.player.embedWidth:true),url:'https://www.youtube.com/watch?v='+id})}
   items.sort((a,b)=>b.views-a.views);
-  return {month:mo,region,fetchedAt:new Date().toISOString(),items:items.slice(0,50)}}
+  return {month:mo,region,fetchedAt:new Date().toISOString(),items:items.slice(0,50),pool:items.slice(0,300).map(x=>x.id)}}
 async function staticLoad(mo,region,refresh,gen){
   const lk=`ym4_${mo}_${region}_${gen}`;const fn=`${mo}_${region}${gen==='0'?'':'_g'+gen}`;let ls=null;try{ls=JSON.parse(localStorage[lk]||'null')}catch(e){}
   const cur=mo===ST.thisMonth;
   if(!refresh){
     if(MAN.months.includes(mo)&&!cur&&MAN.prebuilt.includes(gen)){try{const d=await dec(fn);d.cached=true;return d}catch(e){}}
     if(ls&&!(cur&&Date.now()-Date.parse(ls.fetchedAt)>6*36e5)){ls.cached=true;return ls}}
-  if(!confirm(`${mo.replace('-','년 ')}월 ${ST.regions[region]} ${gen==='0'?'':ST.genres[gen]+' '}목록을 유튜브에서 새로 가져올까요?\n(무료 사용량 약 404 소모, 가져온 결과는 이 브라우저에 저장돼요)`)){
+  if(!confirm(`${mo.replace('-','년 ')}월 ${ST.regions[region]} ${gen==='0'?'':ST.genres[gen]+' '}목록을 유튜브에서 새로 가져올까요?\n(무료 사용량 약 800(애니메이션은 400) 소모, 가져온 결과는 이 브라우저에 저장돼요)`)){
     if(ls){ls.cached=true;return ls}throw new Error('가져오기를 취소했어요. 위에서 다른 달·탭을 고르세요.')}
-  const d=await liveFetch(mo,region,gen);try{localStorage[lk]=JSON.stringify(d)}catch(e){}return d}
+  let prev=ls?(ls.pool||ls.items.map(x=>x.id)):[];if(!prev.length&&MAN.months.includes(mo)&&MAN.prebuilt.includes(gen)){try{const o=await dec(fn);prev=o.pool||o.items.map(x=>x.id)}catch(e){}}
+  const d=await liveFetch(mo,region,gen,prev);try{localStorage[lk]=JSON.stringify(d)}catch(e){}return d}
 async function init(){
   try{const r=await fetch('/api/status');if(!r.ok)throw 0;ST=await r.json()}
   catch(e){STATIC=true;await unlock();MAN=await dec('manifest');
@@ -177,11 +181,11 @@ function render(metaOnly){
    <a class="th" href="${esc(x.url)}" target="_blank" rel="noopener">${x.thumb?`<img loading="lazy" src="${esc(x.thumb)}" alt="">`:''}<span class="badge">${x.short?'Shorts ':''}${dur(x.duration)}</span></a>
    <div><a class="title" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
    <div class="sub">${esc(x.channel)} · ${x.published.slice(0,10)}</div>
-   <div class="stats"><span>👁 <b>${fmt(x.views)}</b></span><span>👍 ${fmt(x.likes)}</span><span>💬 ${fmt(x.comments)}</span></div></div></div>`).join(''):'<div class="empty">조건에 맞는 영상이 없어요.</div>';
+   <div class="stats"><span>👁 <b>${fmt(x.views)}</b></span><span>👍 ${fmt(x.likes)}</span><span>💬 ${fmt(x.comments)}</span><a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener" style="color:var(--btn);text-decoration:none">💬 댓글 분석 →</a></div></div></div>`).join(''):'<div class="empty">조건에 맞는 영상이 없어요.</div>';
 }
 ['shorts','sort'].forEach(i=>$(i).onchange=()=>render());$('q').oninput=()=>render();
 $('month').onchange=()=>load();$('genre').onchange=()=>load();
-$('refresh').onclick=()=>{if(confirm('새로 가져올까요? 무료 사용량이 약 404 소모돼요.'))load(true)};
+$('refresh').onclick=()=>{if(confirm('새로 가져올까요? 무료 사용량이 약 800(애니메이션은 400) 소모돼요.'))load(true)};
 init();
 </script>
 </body>
