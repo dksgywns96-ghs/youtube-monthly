@@ -21,7 +21,7 @@ n = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 MAX_UNITS = int(os.environ.get("MAX_UNITS", "9000"))  # 하루 10,000 중 이만큼만 씀(나머지는 내 컴퓨터 앱용)
 REFRESH_HOURS = {"0": 20, "anim": 44}  # 이번 달 목록을 다시 가져오는 간격
 COST = {"0": 900, "anim": 420}  # 목록 하나 가져올 때 대략 드는 사용량(전체는 후보 확인이 늘어 830 → 900)
-EXTRA_COST = 450  # 하루 한 번: 인기 급상승 6개국(약 100) + 큰 채널 업로드 목록(약 300) 여유 포함
+EXTRA_COST = 600  # 하루 한 번: 인기 급상승 6개국(약 100) + 큰 채널 업로드(약 300) + 기준 채널 업로드(약 150) 여유 포함
 PREBUILT_GENRES = list(REFRESH_HOURS)
 out = os.path.abspath(os.environ.get("SITE_DIR") or os.path.join(S.BASE, "site"))
 plain = os.path.join(S.BASE, "plain", "data")  # 암호화 전 원본(공개 안 됨)
@@ -34,9 +34,14 @@ restored = os.path.join(S.BASE, "plain", "restored")
 shutil.rmtree(restored, ignore_errors=True)
 if os.path.exists(os.path.join(out, "data", "meta.json")):
     node("--decrypt", os.path.join(out, "data"), restored)
+# 기준 채널 목록: 이 컴퓨터에 원본(ref_channels.json)이 있으면 그것, 없으면(GitHub 자동 실행) 공개 저장소의 암호화본을 풀어 씀
+REF_PLAIN = os.path.join(restored, "ref_channels.json")
+if not os.path.exists(S.REF_FILE) and os.path.exists(REF_PLAIN):
+    S.REF_FILE = REF_PLAIN
+print("기준 채널", len(S.ref_channels()), "곳")
 for f in glob.glob(os.path.join(restored, "*.json")):
     name = os.path.basename(f)[:-5]
-    if name == "manifest":
+    if name in ("manifest", "ref_channels"):
         continue
     with open(f, encoding="utf-8") as fh:
         d = json.load(fh)
@@ -108,14 +113,17 @@ for mo in past[1:]:
 print(f"가져올 목록 {len(todo)}개, 오늘 쓸 수 있는 양 {MAX_UNITS - S.quota_used()}")
 
 # 3) 검색 밖 후보를 먼저 한 번 가져옴(하루 한 번 · 오늘 '전체' 목록을 받을 달만)
-for mo in dict.fromkeys(mo for mo, r, g in todo if g == "0" and mo in (cur, past[0])):
+for mo in dict.fromkeys(mo for mo, r, g in todo if mo in (cur, past[0])):
     if S.quota_used() + EXTRA_COST + COST["0"] > MAX_UNITS:
         break
     try:
-        for r in S.REGIONS:
-            if r != "ALL":
-                S.trending(r)
-        print("검색 밖 후보", mo, "큰 채널 새 영상", len(S.channel_uploads(mo)), "· 사용량", S.quota_used())
+        print("기준 채널 새 영상", mo, len(S.ref_uploads(mo)))
+        if any(m == mo and g == "0" for m, r, g in todo):
+            for r in S.REGIONS:
+                if r != "ALL":
+                    S.trending(r)
+            print("검색 밖 후보", mo, "큰 채널 새 영상", len(S.channel_uploads(mo)))
+        print("· 사용량", S.quota_used())
     except S.ApiError as e:
         print("검색 밖 후보 건너뜀", mo, e.code)
         break
@@ -157,6 +165,8 @@ manifest = {"regions": S.REGIONS, "genres": {k: v for k, v in S.GENRES.items() i
             "quota": {"day": S.quota_day(), "used": S.quota_used()}}
 with open(os.path.join(plain, "manifest.json"), "w", encoding="utf-8") as fh:
     json.dump(manifest, fh, ensure_ascii=False)
+if os.path.exists(S.REF_FILE):  # 기준 채널 목록은 암호화해서만 공개 저장소에 둠(평문은 올리지 않음)
+    shutil.copy(S.REF_FILE, os.path.join(plain, "ref_channels.json"))
 print("원본 준비 완료:", manifest["months"], "오늘 사용량", S.quota_used())
 
 # 6) 암호화 + 페이지 파일

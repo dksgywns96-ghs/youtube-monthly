@@ -71,6 +71,9 @@ TREND_CATS = ["1", "2", "10", "15", "17", "20", "22", "23", "24", "25", "26", "2
 TREND_PAGES = 4        # 인기 급상승 전체: 50개 x 4쪽 = 200개
 CHANNEL_MAX = 300      # 최근 목록에 자주 든 채널 수(업로드 목록 확인 · 1곳 1)
 EXTRA_FILE = os.path.join(CACHE_DIR, "_extra.json")  # 하루 동안 다시 쓰는 결과(태평양시 날짜 기준)
+# 기준 채널(팀이 보는 분야 · ref_channels.py 로 만듦 · 공개 저장소에는 암호화해서만 둠). 빌드가 경로를 바꿀 수 있음.
+REF_FILE = os.path.join(BASE, "ref_channels.json")
+REF_TYPES = ("roblox", "minecraft", "animation")  # 매일 새 영상을 후보에 넣는 종류(기타 · 어린이용 · 우리 팀 채널은 뺌)
 LOCK = threading.Lock()
 
 os.makedirs(CACHE_DIR, exist_ok=True)
@@ -266,9 +269,49 @@ def channel_uploads(month):
     return vids
 
 
+def REF_IDS():
+    return {c["id"] for c in ref_channels()}
+
+
+def ref_channels():
+    try:
+        with open(REF_FILE, encoding="utf-8") as f:
+            chs = json.load(f).get("channels", [])
+    except (OSError, ValueError):
+        return []
+    return [c for c in chs if str(c.get("id", "")).startswith("UC") and not c.get("team") and not c.get("kids")
+            and c.get("type") in REF_TYPES]
+
+
+def ref_uploads(month):
+    """기준 채널의 그 달 업로드. {영상 번호: 채널 나라}. 하루 · 달마다 한 번(채널당 1)."""
+    d = _extra_load()
+    u = d.setdefault("ref", {})
+    if month in u:
+        return u[month]
+    lo, hi = month_range(month)
+    vids = {}
+    for c in ref_channels():
+        try:
+            v = yt_get("playlistItems", {"part": "contentDetails", "playlistId": "UU" + c["id"][2:], "maxResults": 50})
+        except ApiError as e:
+            if e.code == "quota":
+                raise
+            continue
+        quota_add(1)
+        for x in v.get("items", []):
+            cd = x.get("contentDetails", {})
+            if cd.get("videoId") and lo <= cd.get("videoPublishedAt", "") < hi:
+                vids[cd["videoId"]] = c.get("country", "")
+    u[month] = vids
+    _extra_save(d)
+    return vids
+
+
 def extra_candidates(month, region, genre="0"):
-    """검색 밖 후보: 인기 급상승(그 나라 · 전 세계는 여러 나라 합침) + 큰 채널 새 영상. 전체(장르 0)만."""
-    if not EXTRA or genre != "0":
+    """검색 밖 후보: 인기 급상승(그 나라 · 전 세계는 여러 나라 합침) + 큰 채널 새 영상(전체 장르만)
+    + 기준 채널 새 영상(전체 · 애니메이션 · 나라 탭은 채널 나라가 같을 때만)."""
+    if not EXTRA or genre not in ("0", "anim"):
         return []
     now = datetime.now(KST)
     prev = (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
@@ -277,9 +320,11 @@ def extra_candidates(month, region, genre="0"):
     lo, hi = month_range(month)
     ids = []
     try:
-        for r in ([x for x in REGIONS if x != "ALL"] if region == "ALL" else [region]):
-            ids += [v for v, p in trending(r) if lo <= p < hi]
-        ids += [v for v, rs in channel_uploads(month).items() if region == "ALL" or region in rs]
+        ids += [v for v, cc in ref_uploads(month).items() if region == "ALL" or cc == region]
+        if genre == "0":
+            for r in ([x for x in REGIONS if x != "ALL"] if region == "ALL" else [region]):
+                ids += [v for v, p in trending(r) if lo <= p < hi]
+            ids += [v for v, rs in channel_uploads(month).items() if region == "ALL" or region in rs]
     except ApiError:
         pass  # 사용량이 끝나면 검색 결과만으로 만듦
     return list(dict.fromkeys(ids))
@@ -363,6 +408,7 @@ def fetch_month(month, region, genre="0", pool=()):
     return {"month": month, "region": region, "genre": genre, "fetchedAt": datetime.now(timezone.utc).isoformat(),
             "items": items[:TOP_N],
             "src": {"search": n_search, "extra": len(extra), "pool": len(ids) - n_search - len(extra)},  # 후보 출처(개수)
+            **({"ref": [z["id"] for z in items[:TOP_N] if z["channelId"] in REF_IDS()]} if EXTRA else {}),  # Top 100 중 기준 채널 영상
             # 조회수 확인을 못 한 후보도 다음에 다시 확인하도록 남김
             "pool": [z["id"] for z in items[:300]] + ([v for v in ids if v not in checked] if err else []),
             **({"partial": True} if err else {})}
