@@ -13,6 +13,8 @@ import os
 import re
 import sys
 import threading
+import time
+import xml.etree.ElementTree as ET
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -78,6 +80,13 @@ EXTRA_FILE = os.path.join(CACHE_DIR, "_extra.json")  # 하루 동안 다시 쓰�
 # 기준 채널(팀이 보는 분야 · ref_channels.py 로 만듦 · 공개 저장소에는 암호화해서만 둠). 빌드가 경로를 바꿀 수 있음.
 REF_FILE = os.path.join(BASE, "ref_channels.json")
 REF_TYPES = ("roblox", "minecraft", "animation")  # 매일 새 영상을 후보에 넣는 종류(기타 · 어린이용 · 우리 팀 채널은 뺌)
+# 사용량 줄이기(2026-12-07 · 사용자 지시). 공개판 빌드(EXTRA)에서만 씀.
+FULL_EVERY_H = 70   # 이번 달: 모든 구간 검색은 사흘마다(빌드 시각이 조금씩 달라 72 대신 70시간). 그 사이에는 최근 7일만 검색
+RECENT_DAYS = 7
+RSS_URL = "https://www.youtube.com/feeds/videos.xml?channel_id="  # 채널 공개 RSS(최근 15개 · 사용량 0)
+RSS_GAP = 0.25      # RSS 를 천천히 나눠 부름(초)
+RSS_MAX_FAIL = 8    # 연달아 이만큼 실패하면 그날은 RSS 를 그만 쓰고 예전 방식(playlistItems)으로
+RSS_STATE = {"fail": 0, "rss": 0, "api": 0}
 LOCK = threading.Lock()
 
 os.makedirs(CACHE_DIR, exist_ok=True)
@@ -230,6 +239,56 @@ def trending(region):
     return t[region]
 
 
+def _dt(s):
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return None
+
+
+def _fmt(d):
+    return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def rss_uploads(cid):
+    """채널 공개 RSS 의 최근 영상 [(번호, 올린 시각)]. 실패하면 None."""
+    if RSS_STATE["fail"] >= RSS_MAX_FAIL:
+        return None
+    time.sleep(RSS_GAP)
+    try:
+        req = urllib.request.Request(RSS_URL + cid, headers={"User-Agent": "Mozilla/5.0 (youtube-monthly)"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            root = ET.fromstring(r.read())
+    except Exception:
+        RSS_STATE["fail"] += 1
+        return None
+    RSS_STATE["fail"] = 0
+    ns = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
+    out = []
+    for e in root.findall("a:entry", ns):
+        v, p = e.findtext("yt:videoId", namespaces=ns), e.findtext("a:published", namespaces=ns)
+        if v and p:
+            out.append((v, p))
+    return out
+
+
+def month_uploads(cid, lo, hi):
+    """채널이 그 달에 올린 영상 번호. RSS 먼저(무료) · 15개 안에 그 달이 다 안 들어가거나 RSS 가 안 되면 playlistItems(1)."""
+    lo_d, hi_d = _dt(lo), _dt(hi)
+    feed = rss_uploads(cid)
+    if feed is not None:
+        ds = [(v, _dt(p)) for v, p in feed]
+        oldest = min((d for _, d in ds if d), default=None)
+        if len(feed) < 15 or (oldest and oldest < lo_d):
+            RSS_STATE["rss"] += 1
+            return [v for v, d in ds if d and lo_d <= d < hi_d]
+    v = yt_get("playlistItems", {"part": "contentDetails", "playlistId": "UU" + cid[2:], "maxResults": 50})
+    quota_add(1)
+    RSS_STATE["api"] += 1
+    return [cd["videoId"] for x in v.get("items", []) for cd in [x.get("contentDetails", {})]
+            if cd.get("videoId") and lo_d <= (_dt(cd.get("videoPublishedAt")) or lo_d - timedelta(1)) < hi_d]
+
+
 def channel_uploads(month):
     """최근 석 달 목록에 자주 든 채널(상위 CHANNEL_MAX곳)의 업로드 목록에서 그 달에 올라온 영상.
     결과: {영상 번호: [그 채널이 들었던 탭들]}. 하루 · 달마다 한 번만 가져옴(채널당 1)."""
@@ -258,16 +317,13 @@ def channel_uploads(month):
     vids = {}
     for cid in sorted(cnt, key=lambda c: -cnt[c])[:CHANNEL_MAX]:
         try:
-            v = yt_get("playlistItems", {"part": "contentDetails", "playlistId": "UU" + cid[2:], "maxResults": 50})
+            got = month_uploads(cid, lo, hi)
         except ApiError as e:
             if e.code == "quota":
                 raise
             continue
-        quota_add(1)
-        for x in v.get("items", []):
-            cd = x.get("contentDetails", {})
-            if cd.get("videoId") and lo <= cd.get("videoPublishedAt", "") < hi:
-                vids[cd["videoId"]] = sorted(regs[cid])
+        for v in got:
+            vids[v] = sorted(regs[cid])
     u[month] = vids
     _extra_save(d)
     return vids
@@ -297,16 +353,13 @@ def ref_uploads(month):
     vids = {}
     for c in ref_channels():
         try:
-            v = yt_get("playlistItems", {"part": "contentDetails", "playlistId": "UU" + c["id"][2:], "maxResults": 50})
+            got = month_uploads(c["id"], lo, hi)
         except ApiError as e:
             if e.code == "quota":
                 raise
             continue
-        quota_add(1)
-        for x in v.get("items", []):
-            cd = x.get("contentDetails", {})
-            if cd.get("videoId") and lo <= cd.get("videoPublishedAt", "") < hi:
-                vids[cd["videoId"]] = c.get("country", "")
+        for v in got:
+            vids[v] = c.get("country", "")
     u[month] = vids
     _extra_save(d)
     return vids
@@ -334,14 +387,49 @@ def extra_candidates(month, region, genre="0"):
     return list(dict.fromkeys(ids))
 
 
-def fetch_month(month, region, genre="0", pool=()):
+def search_plan(month, old, now=None):
+    """이번에 검색할 구간과 '모든 구간 검색'인지 (구간 목록, full). 공개판 빌드에서만 씀.
+    - 처음 · 끊김 · 옛 형식: 모든 구간
+    - 이번 달: 모든 구간은 사흘마다, 그 사이에는 최근 7일만(나머지는 저장해 둔 후보의 조회수만 다시 확인)
+    - 지난달 마무리: 저장해 둔 후보 조회수만 다시 확인 + 마지막으로 받은 뒤(하루 겹침) 달 끝까지 올라온 영상만 검색"""
+    now = now or datetime.now(KST)
+    if not old or old.get("partial") or "pool" not in old:
+        return month_windows(month), True
+    y, m = map(int, month.split("-"))
+    start = datetime(y, m, 1, tzinfo=KST)
+    end = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=KST)
+    if now < end:
+        full_at = _dt(old.get("fullAt") or old.get("fetchedAt"))
+        if not full_at or now - full_at >= timedelta(hours=FULL_EVERY_H):
+            return month_windows(month), True
+        a = max(start, now - timedelta(days=RECENT_DAYS))
+        return ([(_fmt(a), _fmt(now))] if a < now else []), False
+    f = _dt(old.get("fetchedAt"))
+    if not f:
+        return month_windows(month), True
+    if f >= end:
+        return [], False
+    a = max(start, f - timedelta(days=1))
+    n = max(1, -(-int((end - a).total_seconds()) // (7 * 86400)))  # 7일보다 길면 나눠서 검색
+    return [(_fmt(a + (end - a) * i / n), _fmt(a + (end - a) * (i + 1) / n)) for i in range(n)], False
+
+
+def plan_cost(month, genre, old):
+    """목록 하나 가져올 때 대략 드는 사용량(검색 100씩 + 조회수 확인 여유 25)."""
+    wins = search_plan(month, old)[0] if EXTRA else month_windows(month)
+    return len(wins) * (1 if genre in ("anim", "20") else 2) * 100 + 25
+
+
+def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full_at=None):
     ids = []
     groups = term_groups(region)
     found = {}
     err = None  # 중간에 사용량이 끝나도 그때까지 찾은 것은 버리지 않음
-    for wi, (after, before) in enumerate(month_windows(month)):
-      g = groups[wi]
-      for extra in ([None] if genre in ("anim", "20") or wi % 2 else [None, g]):  # 애니 · 게임은 구간마다 1번, 전체는 검색어 묶음 검색을 4구간 중 2구간만(사용자 결정 A · 2026-12-07)
+    wins = month_windows(month) if windows is None else windows
+    off = 0 if full else datetime.now(KST).timetuple().tm_yday  # 짧은 검색은 날마다 다른 검색어 묶음
+    for wi, (after, before) in enumerate(wins):
+      g = groups[(wi + off) % len(groups)]
+      for extra in ([None] if genre in ("anim", "20") else [None, g]):  # 애니 · 게임은 구간마다 1번(사용량 절반) · 전체는 2번
         if err:
             break
         try:
@@ -411,7 +499,10 @@ def fetch_month(month, region, genre="0", pool=()):
         if not err:
             stats_add(found, [z["id"] for z in items[:TOP_N]])
     checked = {z["id"] for z in items}
-    return {"month": month, "region": region, "genre": genre, "fetchedAt": datetime.now(timezone.utc).isoformat(),
+    now_iso = datetime.now(timezone.utc).isoformat()
+    return {"month": month, "region": region, "genre": genre, "fetchedAt": now_iso,
+            "fullAt": now_iso if full and not err else full_at,  # 모든 구간을 끝까지 검색한 때
+            "searched": len(wins),  # 이번에 검색한 구간 수
             "items": items[:TOP_N],
             "src": {"search": n_search, "extra": len(extra), "pool": len(ids) - n_search - len(extra)},  # 후보 출처(개수)
             **({"ref": [z["id"] for z in items[:TOP_N] if z["channelId"] in REF_IDS()]} if EXTRA else {}),  # Top 100 중 기준 채널 영상
@@ -463,8 +554,10 @@ def get_month(month, region, refresh=False, genre="0"):
                 pool += [v for v in json.load(f) if v not in pool]
         except (OSError, ValueError):
             pass
+        wins, full = search_plan(month, old) if EXTRA else (None, True)
         try:
-            data = fetch_month(month, region, genre, pool)
+            data = fetch_month(month, region, genre, pool, wins, full,
+                               old and (old.get("fullAt") or old.get("fetchedAt")))
         except ApiError as e:
             if getattr(e, "pool", None):
                 with open(side, "w", encoding="utf-8") as f:

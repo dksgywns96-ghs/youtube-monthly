@@ -20,8 +20,8 @@ if not os.environ["SITE_PASSWORD"]:
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 MAX_UNITS = int(os.environ.get("MAX_UNITS", "9000"))  # 하루 10,000 중 이만큼만 씀(나머지는 내 컴퓨터 앱용)
 REFRESH_HOURS = {"0": 20, "anim": 44, "20": 72}  # 이번 달 목록을 다시 가져오는 간격
-COST = {"0": 700, "anim": 420, "20": 420}  # 목록 하나 가져올 때 대략 드는 사용량(전체: 두 번째 검색을 2구간만 해서 900 → 700 · 게임: 72시간마다 · 2026-12-07 결정 A)
-EXTRA_COST = 600  # 하루 한 번: 인기 급상승 6개국(약 100) + 큰 채널 업로드(약 300) + 기준 채널 업로드(약 150) 여유 포함
+COST = {"0": 825, "anim": 425, "20": 425}  # 모든 구간을 검색할 때 대략 드는 사용량(실제 확인은 S.plan_cost · 짧은 검색이면 훨씬 적음)
+EXTRA_COST = 600  # 하루 한 번: 인기 급상승 6개국(약 100) + 큰 채널 · 기준 채널 새 영상(RSS 먼저 · 안 되면 채널당 1) 여유 포함
 PREBUILT_GENRES = list(REFRESH_HOURS)
 out = os.path.abspath(os.environ.get("SITE_DIR") or os.path.join(S.BASE, "site"))
 plain = os.path.join(S.BASE, "plain", "data")  # 암호화 전 원본(공개 안 됨)
@@ -119,12 +119,12 @@ for mo in dict.fromkeys(mo for mo, r, g in todo if mo in (cur, past[0])):
     if S.quota_used() + EXTRA_COST + COST["0"] > MAX_UNITS:
         break
     try:
-        print("기준 채널 새 영상", mo, len(S.ref_uploads(mo)))
+        print("기준 채널 새 영상", mo, len(S.ref_uploads(mo)), "· RSS", S.RSS_STATE["rss"], "곳 · API", S.RSS_STATE["api"], "곳")
         if any(m == mo and g == "0" for m, r, g in todo):
             for r in S.REGIONS:
                 if r != "ALL":
                     S.trending(r)
-            print("검색 밖 후보", mo, "큰 채널 새 영상", len(S.channel_uploads(mo)))
+            print("검색 밖 후보", mo, "큰 채널 새 영상", len(S.channel_uploads(mo)), "· RSS", S.RSS_STATE["rss"], "곳 · API", S.RSS_STATE["api"], "곳")
         print("· 사용량", S.quota_used())
     except S.ApiError as e:
         print("검색 밖 후보 건너뜀", mo, e.code)
@@ -132,7 +132,7 @@ for mo in dict.fromkeys(mo for mo, r, g in todo if mo in (cur, past[0])):
 
 # 4) 한도 안에서 가져오기
 for mo, r, g in todo:
-    if S.quota_used() + COST[g] > MAX_UNITS:
+    if S.quota_used() + S.plan_cost(mo, g, load_cache(mo, r, g)) > MAX_UNITS:
         print("오늘 쓸 양을 다 써서 여기서 멈춰요. 나머지는 다음 날 이어서 가져와요.")
         break
     try:
@@ -143,7 +143,7 @@ for mo, r, g in todo:
             print("유튜브 하루 사용량이 끝났어요. 나머지는 다음 날 이어서 가져와요.")
             break
         continue
-    print("OK" if not d.get("partial") else "일부만", mo, r, g, len(d["items"]))
+    print("OK" if not d.get("partial") else "일부만", mo, r, g, len(d["items"]), "· 검색 구간", d.get("searched"), "· 사용량", S.quota_used())
     if d.get("partial"):
         break
 
