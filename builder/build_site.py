@@ -9,7 +9,8 @@ import glob, json, os, shutil, subprocess, sys
 from datetime import datetime
 import server as S
 
-if not os.environ.get("SITE_PASSWORD"):
+os.environ["SITE_PASSWORD"] = os.environ.get("SITE_PASSWORD", "").strip()
+if not os.environ["SITE_PASSWORD"]:
     sys.exit("SITE_PASSWORD 환경변수(공개 사이트 비밀번호)가 필요해요.")
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 MAX_UNITS = int(os.environ.get("MAX_UNITS", "9000"))  # 하루 10,000 중 이만큼만 씀(나머지는 내 컴퓨터 앱용)
@@ -18,7 +19,9 @@ COST = {"0": 830, "anim": 420}  # 목록 하나 가져올 때 대략 드는 사�
 PREBUILT_GENRES = list(REFRESH_HOURS)
 out = os.path.abspath(os.environ.get("SITE_DIR") or os.path.join(S.BASE, "site"))
 plain = os.path.join(S.BASE, "plain", "data")  # 암호화 전 원본(공개 안 됨)
-node = lambda *a: subprocess.run(["node", os.path.join(S.BASE, "encrypt_site.mjs"), *a], check=True)
+def node(*a):
+    if subprocess.run(["node", os.path.join(S.BASE, "encrypt_site.mjs"), *a]).returncode:
+        sys.exit("멈췄어요: 공개 사이트 데이터를 열거나 저장하지 못했어요(비밀번호 확인). 사용량은 쓰지 않았고, 공개된 목록도 그대로예요.")
 
 # 1) 이미 공개된 데이터 이어 받기(더 최근에 가져온 쪽을 남김)
 restored = os.path.join(S.BASE, "plain", "restored")
