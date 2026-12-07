@@ -229,6 +229,7 @@ def fetch_month(month, region, genre="0", pool=()):
                 "comments": int(st["commentCount"]) if "commentCount" in st else None,
                 "published": sn.get("publishedAt", ""), "duration": dur,
                 "desc": (sn.get("description") or "")[:600], "tags": (sn.get("tags") or [])[:8],
+                "cat": sn.get("categoryId", ""),
                 "short": 0 < dur <= (180 if "embedHeight" in pl else 60) and (vertical if "embedHeight" in pl else True),
                 "url": f"https://www.youtube.com/watch?v={vid}",
             })
@@ -394,6 +395,12 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"hasKey": bool(read_key()), "quotaUsed": quota_used(), "quotaLimit": 10000,
                                     "regions": REGIONS, "genres": GENRES, "cached": cached_months(region if region in REGIONS else "ALL"),
                                     "thisMonth": datetime.now(KST).strftime("%Y-%m")})
+        if u.path == "/api/ranks":  # 다른 나라 동시 순위 배지용: 저장된 목록의 영상 번호만(새로 가져오지 않음 · 사용량 0)
+            p = cache_path(q.get("month", ""), region, q.get("genre", "0"))
+            if region not in REGIONS or not re.fullmatch(r"\d{4}-\d{2}", q.get("month", "")) or not os.path.exists(p):
+                return self._send(200, {"ids": None})  # 저장된 목록 없음(오류 아님)
+            with open(p, encoding="utf-8") as f:
+                return self._send(200, {"ids": [x["id"] for x in json.load(f).get("items", [])]})
         if u.path in ("/api/videos", "/api/csv"):
             month = q.get("month", "")
             try:

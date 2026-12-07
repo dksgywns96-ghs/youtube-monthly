@@ -100,6 +100,8 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .board .title a{color:var(--ink);text-decoration:none}.board .title a:hover{text-decoration:underline}
 .board .sub a{color:var(--accent);text-decoration:none}
 .board a.tlink{display:block}
+.badge.xr{background:var(--accent-bg);color:var(--accent)}
+#fchips .sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
 #setup{margin:0 0 12px}#setup ol{padding-left:20px;margin:8px 0}#setup summary{cursor:pointer;color:var(--accent)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}.modal.on{display:flex}
 .mbox{position:relative;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-lg);width:min(640px,100%);max-height:92vh;overflow:auto}
@@ -192,6 +194,7 @@ window.trendLock=async function(verify){
   <input type="search" id="q" placeholder="제목·채널 검색">
   <button class="btn" id="refresh" title="저장된 결과를 버리고 새로 가져옵니다(사용량 약 800(애니메이션은 400) 소모)">새로고침</button>
 </div>
+<div class="chips" id="fchips"></div>
 <div id="setup" class="card" style="display:none"></div>
 <div class="listmeta" id="meta"></div>
 <div id="list"></div>
@@ -214,6 +217,35 @@ function showHead(){// 머리말: 달 · 갱신 시각 · 다음 갱신
   else if(DATA&&DATA.fetchedAt){const f=new Date(DATA.fetchedAt);u=` · ${md(f)} ${hm(f)} 가져옴`}
   $('hmeta').textContent=t+u}
 let STATIC=false,MAN=null,REG='ALL',GEN='0',ST=null, DATA=null, DEMO=false;
+let LEN='',CAT='',XR={},XKEY='';const XCACHE={};// 길이·카테고리 칩, 다른 나라 동시 순위
+const CATS={1:'영화·애니',2:'자동차',10:'음악',15:'동물',17:'스포츠',19:'여행',20:'게임',22:'인물·블로그',23:'코미디',24:'엔터',25:'뉴스',26:'노하우·스타일',27:'교육',28:'과학기술',29:'비영리'};
+const LENS={s:['4분 미만',x=>x.duration<240],m:['4~20분',x=>x.duration>=240&&x.duration<=1200],l:['20분 초과',x=>x.duration>1200]};
+const catName=c=>CATS[c]||'기타';
+async function loadRanks(mo,region,gen){// 다른 나라 목록(이미 받은 것만)에서 영상 번호 → 순위
+  const k=`${mo}_${region}_${gen}`;if(k in XCACHE)return XCACHE[k];let ids=null;
+  try{if(STATIC){if(MAN.months.includes(mo)&&MAN.prebuilt.includes(gen))ids=(await dec(`${mo}_${region}${gen==='0'?'':'_g'+gen}`)).items.map(x=>x.id)}
+      else{const r=await fetch(`/api/ranks?month=${mo}&region=${region}&genre=${gen}`);if(r.ok)ids=(await r.json()).ids}}catch(e){}
+  return XCACHE[k]=ids}
+async function loadCross(){const mo=$('month').value,gen=GEN,me=REG,key=`${mo}|${gen}|${me}`;XKEY=key;XR={};
+  if(!ST||!ST.regions||DATA&&DATA.demo)return;
+  const others=Object.keys(ST.regions).filter(r=>r!==me);
+  const res=await Promise.all(others.map(r=>loadRanks(mo,r,gen)));if(XKEY!==key)return;
+  res.forEach((ids,i)=>{if(ids)ids.forEach((id,j)=>(XR[id]=XR[id]||[]).push([others[i],j+1]))});
+  Object.values(XR).forEach(v=>v.sort((a,b)=>a[1]-b[1]));render()}
+function xrBadge(id){const v=XR[id];if(!v)return'';const t=v.slice(0,2).map(([r,n])=>`${ST.regions[r]} ${n}위`).join(' · ');
+  return `<span class="badge xr" title="${esc(v.map(([r,n])=>ST.regions[r]+' '+n+'위').join(', '))}">${t}${v.length>2?` 외 ${v.length-2}곳`:''}</span> `}
+function renderChips(){const it=DATA?DATA.items:[];const cnt={};it.forEach(x=>{if(x.cat)cnt[x.cat]=(cnt[x.cat]||0)+1});
+  const cats=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);if(CAT&&!cnt[CAT])CAT='';
+  const c=(on,attr,label)=>`<button class="chip${on?' on':''}" ${attr}>${label}</button>`;
+  $('fchips').innerHTML=c(!LEN,'data-len=""','모든 길이')+Object.entries(LENS).map(([k,[n]])=>c(LEN===k,`data-len="${k}"`,n)).join('')
+   +(cats.length?'<span class="sep"></span>'+c(!CAT,'data-cat=""','모든 카테고리')+cats.map(([k,n])=>c(CAT===k,`data-cat="${k}"`,`${catName(k)} <span class="num">${n}</span>`)).join(''):'')}
+function summary(){const it=DATA.items;if(!it.length)return'';const p=[];
+  const cnt={};it.forEach(x=>{if(x.cat)cnt[x.cat]=(cnt[x.cat]||0)+1});const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];
+  const sh=`Shorts ${it.filter(x=>x.short).length}개`;
+  p.push(`${it.length}개 중 ${top?`${catName(top[0])} ${top[1]}개`:sh}`);if(top)p.push(sh);
+  const d=it.map(x=>x.duration).filter(x=>x>0).sort((a,b)=>a-b);if(d.length){const m=d[Math.floor(d.length/2)];p.push(`중앙 길이 ${m>=60?Math.round(m/60)+'분':m+'초'}`)}
+  const xn=it.filter(x=>XR[x.id]).length;if(xn)p.push(`다른 나라 목록에도 ${xn}개`);
+  return p.join(' · ')}
 const fmt=n=>n==null?'-':n>=1e8?(n/1e8).toFixed(1)+'억':n>=1e4?(n/1e4).toFixed(n>=1e5?0:1)+'만':n.toLocaleString();
 const dur=s=>{const m=Math.floor(s/60),x=s%60,h=Math.floor(m/60);return h?`${h}:${String(m%60).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -279,7 +311,7 @@ async function load(refresh){
   else{r=await fetch('/api/videos?'+p);j=await r.json()}
   if(!r.ok){DATA=null;if(j.error==='quota')QOUT=true;$('list').innerHTML=`<div class="note err">${esc(j.message||'오류')}</div>`;
     if(j.error==='needs_key'||j.error==='bad_key'||j.error==='not_enabled')showSetup(j.message);refreshStatus();return}
-  DATA=j;render();refreshStatus();
+  DATA=j;render();refreshStatus();loadCross();
 }
 async function refreshStatus(){if(STATIC){showQuota();if(DATA)render(true);return}ST=await (await fetch('/api/status?region='+REG)).json();
   const cur=$('month').value;[...$('month').options].forEach(o=>{const base=o.textContent.replace(' ✓','');o.textContent=base+(ST.cached.includes(o.value)?' ✓':'')});$('month').value=cur;showQuota();
@@ -290,17 +322,20 @@ function render(metaOnly){
   let a=DATA.items.map((x,i)=>({...x,rank:i+1}));
   if(sf==='no')a=a.filter(x=>!x.short);if(sf==='only')a=a.filter(x=>x.short);
   if(q)a=a.filter(x=>(x.title+x.channel).toLowerCase().includes(q));
+  if(LEN)a=a.filter(LENS[LEN][1]);if(CAT)a=a.filter(x=>x.cat===CAT);
+  renderChips();
   const k={views:x=>-x.views,likes:x=>-(x.likes||0),comments:x=>-(x.comments||0),new:x=>-Date.parse(x.published),old:x=>Date.parse(x.published)}[so];
   a.sort((x,y)=>k(x)-k(y));
-  $('meta').innerHTML=`${DATA.demo?'<span class="note">샘플 데이터예요(실제 영상 아님).</span>':''}${DATA.partial?'<span class="note">사용량이 중간에 끝나 일부만 가져왔어요. 초기화 뒤 다시 열면 이어서 채워요.</span>':''}${a.length}개 표시 · ${STATIC?'자동 갱신':DATA.cached?'저장된 결과':'방금 가져옴'}`;
+  $('meta').innerHTML=`${DATA.demo?'<span class="note">샘플 데이터예요(실제 영상 아님).</span>':''}${DATA.partial?'<span class="note">사용량이 중간에 끝나 일부만 가져왔어요. 초기화 뒤 다시 열면 이어서 채워요.</span>':''}<b>${summary()}</b><br>${a.length}개 표시 · ${STATIC?'자동 갱신':DATA.cached?'저장된 결과':'방금 가져옴'}`;
   if(metaOnly)return;
   $('list').innerHTML=a.length?`<div class="board"><div class="head"><span class="rank">순위</span><span></span><span>영상</span><span class="right">조회수</span><span class="right likes">좋아요</span></div>`+a.map(x=>`<div class="row"><span class="rank">${x.rank}</span>
    <a class="tlink" href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${x.thumb?`<img class="thumb" loading="lazy" src="${esc(x.thumb)}" alt="">`:'<span class="thumb" style="width:64px;height:36px"></span>'}</a>
    <div style="min-width:0"><div class="title"><a href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${esc(x.title)}</a></div>
-   <div class="sub">${x.short?'<span class="badge gray">Shorts</span>':'<span class="badge gray">롱폼</span>'} ${esc(x.channel)} · ${x.published.slice(0,10)} · ${dur(x.duration)} · 댓글 <span class="num">${fmt(x.comments)}</span> · <a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>
+   <div class="sub">${xrBadge(x.id)}${x.short?'<span class="badge gray">Shorts</span>':'<span class="badge gray">롱폼</span>'} ${esc(x.channel)} · ${x.published.slice(0,10)} · ${dur(x.duration)} · 댓글 <span class="num">${fmt(x.comments)}</span> · <a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>
    <span class="big">${fmt(x.views)}</span><span class="right num likes">${fmt(x.likes)}</span></div>`).join('')+'</div>':'<div class="empty">조건에 맞는 영상이 없어요.</div>';
 }
-['shorts','sort'].forEach(i=>$(i).onchange=()=>render());$('q').oninput=()=>render();
+['shorts','sort'].forEach(i=>$(i).onchange=()=>render());
+$('fchips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;if('len' in b.dataset)LEN=b.dataset.len;if('cat' in b.dataset)CAT=b.dataset.cat;render()};$('q').oninput=()=>render();
 $('month').onchange=()=>load();$('genre').onchange=()=>load();
 // ---------- 영상 상세 팝업 ----------
 $('list').addEventListener('click',e=>{const a=e.target.closest('[data-i]');if(!a||e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();openDetail(a.dataset.i)});
