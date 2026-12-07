@@ -5,55 +5,118 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>월별 인기 영상</title>
 <style>
-:root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1f;--sub:#6b6b70;--line:#e5e5e0;--accent:#d93025;--btn:#2a6df4;--warn:#fff4d6}
-@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1e1e21;--ink:#f2f2f3;--sub:#9a9aa1;--line:#2e2e33;--accent:#ff6b5e;--btn:#6c9bff;--warn:#3a3220}}
+/* 트렌드 사이트 5곳 공통 디자인 (원본 · 총괄 세션 관리 · 2026-12-07)
+   각 사이트 index.html 의 <style> 맨 앞에 이 내용을 그대로 붙이고, 사이트만의 규칙은 그 아래에 둔다.
+   색은 아래 변수만 쓴다(직접 색 코드 금지). 다크 모드는 기기 설정을 따라 자동. */
+:root{
+  --bg:#f7f7f5; --card:#ffffff; --ink:#1d1d1f; --sub:#5f5f66; --muted:#8e8e95;
+  --line:#e6e6e1; --line2:#d4d4ce; --hover:#f1f1ee;
+  --accent:#2563eb; --accent-bg:#eaf1fe; --on-accent:#ffffff;
+  --up:#15803d; --down:#dc2626; --new:#8a5a00; --new-bg:#fbefcf;
+  --warn:#8a5a00; --warn-bg:#fbefcf; --err:#b42318; --err-bg:#fdecea;
+  --yt:#ff0033; --tt:#1d1d1f; --ig:#d62976;
+  --radius:10px; --radius-lg:14px;
+  --font:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141416; --card:#1c1c1f; --ink:#f2f2f3; --sub:#a8a8ae; --muted:#75757c;
+  --line:#2c2c31; --line2:#3a3a40; --hover:#232327;
+  --accent:#6ea0ff; --accent-bg:#1c2740; --on-accent:#0b0b0c;
+  --up:#4ade80; --down:#f87171; --new:#f5c451; --new-bg:#3a2f10;
+  --warn:#f5c451; --warn-bg:#3a2f10; --err:#ff8a80; --err-bg:#3d1a18;
+  --tt:#f2f2f3;
+}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
-.wrap{max-width:960px;margin:0 auto;padding:16px}
-h1{font-size:22px;margin:8px 0 12px}
-.head{display:flex;justify-content:space-between;align-items:center;gap:4px 10px;flex-wrap:wrap}.head h1{margin-right:auto}
-.quota{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap;cursor:help}.quota:empty{display:none}.quota b{color:var(--ink)}
-.qbar{width:56px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.qbar i{display:block;height:100%;background:var(--btn)}.quota.hi .qbar i{background:var(--accent)}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-select,input,button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
-button{cursor:pointer}button.primary{background:var(--btn);color:#fff;border-color:var(--btn)}
-input[type=search]{flex:1;min-width:140px}
-.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}.tabs button{white-space:nowrap;border-radius:999px}.tabs button.on{background:var(--btn);color:#fff;border-color:var(--btn)}
-.lock{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:9}.lock form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(340px,90vw)}.lock input{width:100%;margin:10px 0}
-.note{background:var(--warn);border-radius:10px;padding:12px 14px;margin:10px 0}
-.meta{color:var(--sub);font-size:13px;margin:6px 0 10px}
-.item{display:grid;grid-template-columns:36px 168px 1fr;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;align-items:start}
-.rank{font-weight:700;font-size:20px;color:var(--accent);text-align:center;padding-top:4px}
-.th{position:relative;width:168px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#888 linear-gradient(135deg,#bbb,#777)}
-.th img{width:100%;height:100%;object-fit:cover;display:block}
-.badge{position:absolute;right:4px;bottom:4px;background:rgba(0,0,0,.78);color:#fff;font-size:11px;padding:1px 5px;border-radius:4px}
-.title{font-weight:600;line-height:1.4;margin-bottom:2px;display:block;color:var(--ink);text-decoration:none}
-.title:hover{text-decoration:underline}
-.sub{color:var(--sub);font-size:13px}
-.stats{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:13px}
-.stats b{font-size:14px}
-.empty{text-align:center;color:var(--sub);padding:40px 0}
-details{margin:8px 0}summary{cursor:pointer;color:var(--btn)}
-ol{padding-left:20px}
-@media (max-width:640px){.item{grid-template-columns:28px 1fr;}.th{width:100%;grid-column:2}.item>div:last-child{grid-column:2}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.num,td.num,.n{font-variant-numeric:tabular-nums}
+a{color:var(--accent)}
+.wrap{max-width:960px;margin:0 auto;padding:0 16px 48px}
+
+/* 1) 머리말: 제목 + 갱신 시각(필수) */
+.ph{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:20px 0 12px}
+.ph h1{font-size:22px;font-weight:600;margin:0;letter-spacing:-.01em}
+.ph .meta{font-size:13px;color:var(--muted);margin-top:4px}
+
+/* 2) 필터: 둥근 칩 한 줄 (선택 = 파란 연한 배경) */
+.chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.chip{font:inherit;font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--line2);background:var(--card);color:var(--sub);cursor:pointer;white-space:nowrap}
+.chip:hover{background:var(--hover)}
+.chip.on,.chip[aria-pressed=true]{background:var(--accent-bg);color:var(--accent);border-color:transparent;font-weight:600}
+select,input[type=text],input[type=search],input[type=url],input[type=password]{font:inherit;font-size:14px;height:38px;padding:0 12px;border-radius:var(--radius);border:1px solid var(--line2);background:var(--card);color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* 3) 버튼: 주 버튼은 화면당 하나 */
+.btn{font:inherit;font-size:14px;height:38px;padding:0 14px;border-radius:var(--radius);border:1px solid var(--line2);background:var(--card);color:var(--ink);cursor:pointer}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+
+/* 4) 순위표: 카드 하나 안에 줄 구분선 (줄마다 카드 금지) */
+.board{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden}
+.board .head,.board .row{display:grid;align-items:center;gap:12px;padding:10px 16px}
+.board .head{font-size:12px;color:var(--muted);background:var(--bg);border-bottom:1px solid var(--line)}
+.board .row{border-top:1px solid var(--line)}
+.board .head+.row{border-top:0}
+.board .row:hover{background:var(--hover)}
+.board .row.sel{background:var(--accent-bg)}
+.rank{font-weight:600;font-variant-numeric:tabular-nums;text-align:center}
+.thumb{border-radius:8px;background:var(--hover);object-fit:cover;display:block}
+.title{font-weight:500;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sub{font-size:12px;color:var(--muted)}
+.big{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.right{text-align:right}
+
+/* 5) 변화·표시 (색은 뜻이 있을 때만) */
+.up{color:var(--up)} .down{color:var(--down)} .same{color:var(--muted)}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:5px;vertical-align:1px}
+.badge.new,.badge.meme{background:var(--new-bg);color:var(--new)}
+.badge.gray{background:var(--hover);color:var(--sub)}
+.pdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.pdot.yt{background:var(--yt)} .pdot.tt{background:var(--tt)} .pdot.ig{background:var(--ig)}
+
+/* 6) 카드 · 안내 · 빈 화면 */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);padding:16px}
+.note{font-size:13px;padding:10px 12px;border-radius:var(--radius);background:var(--warn-bg);color:var(--warn)}
+.note.err{background:var(--err-bg);color:var(--err)}
+.empty{padding:40px 16px;text-align:center;color:var(--muted)}
+
+/* 7) 비밀번호 화면 */
+.lock{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.lock h1{font-size:20px;font-weight:600;margin:0}
+
+@media (max-width:640px){.ph h1{font-size:19px}.board .head,.board .row{padding:9px 12px;gap:8px}}
+
+/* ---------- 월별 인기 영상 전용 ---------- */
 .sitenav{position:relative;z-index:10;display:flex;gap:6px;max-width:960px;margin:0 auto;padding:12px 16px 0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .sitenav::-webkit-scrollbar{display:none}
 .sitenav a{flex:0 0 auto;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-size:14px;white-space:nowrap}
 .sitenav a.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.ph .side{font-size:12px;color:var(--muted);text-align:right}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.bar input[type=search]{flex:1;min-width:140px}
+.listmeta{font-size:12px;color:var(--muted);margin:0 0 8px}
+.listmeta .note{display:block;margin-bottom:8px}
+.board .head,.board .row{grid-template-columns:36px 64px minmax(0,1fr) 84px 64px}
+.board .row .thumb{width:64px;height:36px}
+.board .title a{color:var(--ink);text-decoration:none}.board .title a:hover{text-decoration:underline}
+.board .sub a{color:var(--accent);text-decoration:none}
+.board a.tlink{display:block}
+#setup{margin:0 0 12px}#setup ol{padding-left:20px;margin:8px 0}#setup summary{cursor:pointer;color:var(--accent)}
+.lock{display:none}
+.lock form{display:flex;flex-direction:column;gap:8px;width:min(320px,90vw)}
+.lock .sub{text-align:center;min-height:18px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}.modal.on{display:flex}
-.mbox{position:relative;background:var(--card);color:var(--ink);border-radius:14px;width:min(640px,100%);max-height:92vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3)}
-.mbox .x{position:absolute;right:10px;top:10px;z-index:2;width:34px;height:34px;padding:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;border:0;font-size:16px}
-.mplayer{background:#000;aspect-ratio:16/9}.mplayer.v{aspect-ratio:9/16;max-height:62vh;margin:0 auto}.mplayer iframe{width:100%;height:100%;border:0;display:block}
-.mbody{padding:14px 16px 18px}.mbody h2{font-size:17px;line-height:1.4;margin:0 0 4px}
-.mstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.mstats div{background:var(--bg);border-radius:10px;padding:8px;text-align:center}.mstats b{display:block;font-size:16px}.mstats span{font-size:12px;color:var(--sub)}
-.mdesc{white-space:pre-wrap;word-break:break-word;background:var(--bg);border-radius:10px;padding:10px 12px;font-size:13px;max-height:220px;overflow:auto;margin:8px 0}
-.mtags{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.mtags span{font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--sub)}
-.mbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.mbtns a{flex:1;text-align:center;text-decoration:none;padding:9px 10px;border-radius:8px;border:1px solid var(--line);color:var(--ink);background:var(--card)}.mbtns a.primary{background:var(--btn);border-color:var(--btn);color:#fff}
-@media (max-width:640px){.mstats{grid-template-columns:repeat(2,1fr)}}
+.mbox{position:relative;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-lg);width:min(640px,100%);max-height:92vh;overflow:auto}
+.mbox .x{position:absolute;right:10px;top:10px;z-index:2;width:34px;padding:0}
+.mplayer{background:var(--ink);aspect-ratio:16/9}.mplayer.v{aspect-ratio:9/16;max-height:62vh;margin:0 auto}.mplayer iframe{width:100%;height:100%;border:0;display:block}
+.mbody{padding:14px 16px 18px}.mbody h2{font-size:17px;font-weight:600;line-height:1.4;margin:0 0 4px}
+.mstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.mstats div{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:8px;text-align:center}.mstats b{display:block;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.mstats span{font-size:12px;color:var(--muted)}
+.mdesc{white-space:pre-wrap;word-break:break-word;background:var(--bg);border-radius:var(--radius);padding:10px 12px;font-size:13px;max-height:220px;overflow:auto;margin:8px 0}
+.mtags{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.mbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.mbtns .btn{flex:1;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+@media (max-width:640px){.board .head,.board .row{grid-template-columns:24px 64px minmax(0,1fr) 64px}.board .likes{display:none}.mstats{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
-<div class="lock" id="lock"><form id="lockf"><b>🔒 비밀번호를 입력하세요</b><input type="password" id="pw" autocomplete="current-password" placeholder="비밀번호"><button class="primary" style="width:100%">열기</button><div class="sub" id="lockmsg" style="margin-top:8px"></div></form></div>
 <nav class="sitenav">
 <a href="https://dksgywns96-ghs.github.io/youtube-monthly/" class="on">📺 월별 인기 영상</a>
 <a href="https://comment-analyzer-x6c3.onrender.com/">💬 댓글 분석</a>
@@ -77,31 +140,39 @@ document.querySelectorAll(".sitenav .savedlink").forEach(a=>a.onclick=e=>{
 });
 </script>
 <div class="wrap">
-<div class="head"><h1>📺 월별 인기 영상</h1><div class="quota" id="quota"></div></div>
-<div class="tabs" id="tabs"></div>
+<div class="lock" id="lock"><h1>월별 인기 영상</h1><div class="sub">비밀번호를 입력하세요</div><form id="lockf"><input type="password" id="pw" autocomplete="current-password" placeholder="비밀번호"><button class="btn primary">열기</button><div class="sub" id="lockmsg"></div></form></div>
+<div id="main">
+<div class="ph"><div><h1>월별 인기 영상</h1><div class="meta" id="hmeta"></div></div><div class="side" id="quota"></div></div>
+<div class="chips" id="tabs"></div>
 <div class="bar">
   <select id="month" title="월 선택"></select>
   <select id="genre" title="장르"></select>
   <select id="shorts" title="Shorts"><option value="all">Shorts 포함</option><option value="no">Shorts 제외</option><option value="only">Shorts만</option></select>
   <select id="sort"><option value="views">조회수순</option><option value="likes">좋아요순</option><option value="comments">댓글순</option><option value="new">최신순</option><option value="old">오래된순</option></select>
   <input type="search" id="q" placeholder="제목·채널 검색">
-  <button id="refresh" title="저장된 결과를 버리고 새로 가져옵니다(사용량 약 800(애니메이션은 400) 소모)">새로고침</button>
+  <button class="btn" id="refresh" title="저장된 결과를 버리고 새로 가져옵니다(사용량 약 800(애니메이션은 400) 소모)">새로고침</button>
 </div>
-<div id="setup" class="note" style="display:none"></div>
-<div class="meta" id="meta"></div>
+<div id="setup" class="card" style="display:none"></div>
+<div class="listmeta" id="meta"></div>
 <div id="list"></div>
-<div class="modal" id="modal"><div class="mbox" role="dialog" aria-modal="true" aria-label="영상 상세"><button class="x" id="mx" aria-label="닫기">✕</button><div id="mcontent"></div></div></div>
+<div class="modal" id="modal"><div class="mbox" role="dialog" aria-modal="true" aria-label="영상 상세"><button class="btn x" id="mx" aria-label="닫기">✕</button><div id="mcontent"></div></div></div>
+</div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
 const QL=10000;let QOUT=false;// 하루 무료 한도(내 컴퓨터 앱 기준, 서버가 쓴 양을 셈)
 const resetH=()=>/PDT/.test(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',timeZoneName:'short'}).format(new Date()))?4:5;
-function showQuota(){const el=$('quota');if(!el||!ST)return;
-  if(STATIC){const b=MAN&&MAN.built;el.title='공개 사이트는 보기 전용이에요. 목록은 매일 자동으로 새로 만들어 올려요(이번 달 포함).';
-    el.innerHTML=b?`자동 갱신 <b>${new Date(b).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</b>`:'';return}
-  const used=ST.quotaUsed||0,pct=QOUT?100:Math.min(100,used/QL*100),h=resetH();el.classList.toggle('hi',pct>=80);
+function showQuota(){const el=$('quota');if(!el||!ST)return;// 오른쪽 작은 글씨: 내 맥 앱은 오늘 사용량, 공개판은 표시 없음
+  if(STATIC){el.textContent='';return}
+  const used=ST.quotaUsed||0,h=resetH();
   el.title=`이 컴퓨터 앱에서 쓴 양이에요(추정치). 매일 자동 갱신과 같은 하루 한도 ${QL.toLocaleString()}을 나눠 써요. 새 달·탭 하나를 가져오면 약 800(애니메이션은 400) 소모. 매일 한국시간 오후 ${h}시 초기화.`;
-  el.innerHTML=QOUT?`오늘 사용량 <b>소진</b><span class="qbar"><i style="width:100%"></i></span>오후 ${h}시 초기화`:`오늘 사용량 <b>${used.toLocaleString()}</b> / ${QL.toLocaleString()}<span class="qbar"><i style="width:${pct}%"></i></span>오후 ${h}시 초기화`}
+  el.innerHTML=QOUT?`오늘 사용량 <span class="down">소진</span> · 오후 ${h}시 초기화`:`오늘 사용량 <span class="num">${used.toLocaleString()} / ${QL.toLocaleString()}</span> · 오후 ${h}시 초기화`}
+const md=d=>`${d.getMonth()+1}/${d.getDate()}`,hm=d=>`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+function showHead(){// 머리말: 달 · 갱신 시각 · 다음 갱신
+  const mo=$('month').value,t=mo?`${mo.slice(0,4)}년 ${+mo.slice(5)}월`:'';let u='';
+  if(STATIC&&MAN&&MAN.built){const b=new Date(MAN.built),n=new Date(b);n.setDate(n.getDate()+1);n.setHours(17,40,0,0);u=` · ${md(b)} ${hm(b)} 갱신 · 다음 갱신 ${md(n)} ${hm(n)}쯤`}
+  else if(DATA&&DATA.fetchedAt){const f=new Date(DATA.fetchedAt);u=` · ${md(f)} ${hm(f)} 가져옴`}
+  $('hmeta').textContent=t+u}
 let STATIC=false,MAN=null,REG='ALL',GEN='0',ST=null, DATA=null, DEMO=false;
 const fmt=n=>n==null?'-':n>=1e8?(n/1e8).toFixed(1)+'억':n>=1e4?(n/1e4).toFixed(n>=1e5?0:1)+'만':n.toLocaleString();
 const dur=s=>{const m=Math.floor(s/60),x=s%60,h=Math.floor(m/60);return h?`${h}:${String(m%60).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
@@ -117,9 +188,9 @@ async function unlock(){
   META=await (await fetch('data/meta.json',{cache:'no-cache'})).json();
   const tryPw=async pw=>{try{CK=await deriveKey(pw);MAN=await dec('manifest');sessionStorage.ym_pw=pw;return true}catch(e){return false}};
   if(sessionStorage.ym_pw&&await tryPw(sessionStorage.ym_pw))return;
-  $('lock').style.display='flex';$('pw').focus();
+  $('lock').style.display='flex';$('main').style.display='none';$('pw').focus();
   await new Promise(res=>{$('lockf').onsubmit=async e=>{e.preventDefault();$('lockmsg').textContent='확인 중...';
-    if(await tryPw($('pw').value)){$('lock').style.display='none';res()}else $('lockmsg').textContent='⚠ 비밀번호가 맞지 않아요.'}})}
+    if(await tryPw($('pw').value)){$('lock').style.display='none';$('main').style.display='';res()}else $('lockmsg').textContent='⚠ 비밀번호가 맞지 않아요.'}})}
 // 공개 사이트는 보기 전용: 매일 자동으로 미리 만들어 둔 목록만 보여줌(사이트에 API 키 없음)
 async function staticLoad(mo,region,gen){
   if(!MAN.months.includes(mo)||!MAN.prebuilt.includes(gen))throw new Error('이 목록은 아직 준비되지 않았어요. 매일 오후 6시쯤 자동으로 채워져요.');
@@ -139,9 +210,9 @@ async function init(){
   $('genre').innerHTML=['0','anim','10','20'].filter(k=>k in ST.genres&&(!STATIC||MAN.prebuilt.includes(k))).map(k=>`<option value="${k}">${ST.genres[k]}</option>`).join('');
   GEN=localStorage.ym_genre in ST.genres&&(!STATIC||MAN.prebuilt.includes(localStorage.ym_genre))?localStorage.ym_genre:'0';$('genre').value=GEN;
   REG=localStorage.ym_region in ST.regions?localStorage.ym_region:'ALL';
-  $('tabs').innerHTML=Object.entries(ST.regions).map(([k,v])=>`<button data-r="${k}">${v}</button>`).join('');
+  $('tabs').innerHTML=Object.entries(ST.regions).map(([k,v])=>`<button class="chip" data-r="${k}">${v}</button>`).join('');
   $('tabs').onclick=e=>{const b=e.target.closest('button');if(b){REG=b.dataset.r;load()}};
-  if(!STATIC){const b=document.createElement('button');b.textContent='키 바꾸기';b.title='YouTube API 키를 새 키로 바꿔요';b.onclick=()=>showSetup('새 YouTube API 키로 바꾸기');$('refresh').after(b)}
+  if(!STATIC){const b=document.createElement('button');b.textContent='키 바꾸기';b.className='btn';b.title='YouTube API 키를 새 키로 바꿔요';b.onclick=()=>showSetup('새 YouTube API 키로 바꾸기');$('refresh').after(b)}
   if(!ST.hasKey) showSetup(); else load();
 }
 function showSetup(msg){
@@ -163,14 +234,14 @@ function showSetup(msg){
   $('demo').onclick=()=>{DEMO=true;load()};
 }
 async function load(refresh){
-  localStorage.ym_month=$('month').value;localStorage.ym_region=REG;GEN=$('genre').value;localStorage.ym_genre=GEN;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.r===REG));
+  localStorage.ym_month=$('month').value;localStorage.ym_region=REG;GEN=$('genre').value;localStorage.ym_genre=GEN;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.r===REG));showHead();
   $('list').innerHTML='<div class="empty">불러오는 중... (처음 보는 달은 몇 초 걸려요)</div>';$('meta').textContent='';
   const p=new URLSearchParams({month:$('month').value,region:REG,genre:GEN});
   if(refresh)p.set('refresh','1'); if(DEMO)p.set('demo','1');
   let r,j;
   if(STATIC){try{j=await staticLoad($('month').value,REG,GEN);r={ok:true}}catch(e){r={ok:false};j={message:e.message}}}
   else{r=await fetch('/api/videos?'+p);j=await r.json()}
-  if(!r.ok){DATA=null;if(j.error==='quota')QOUT=true;$('list').innerHTML=`<div class="empty">⚠ ${esc(j.message||'오류')}</div>`;
+  if(!r.ok){DATA=null;if(j.error==='quota')QOUT=true;$('list').innerHTML=`<div class="note err">${esc(j.message||'오류')}</div>`;
     if(j.error==='needs_key'||j.error==='bad_key'||j.error==='not_enabled')showSetup(j.message);refreshStatus();return}
   DATA=j;render();refreshStatus();
 }
@@ -178,20 +249,20 @@ async function refreshStatus(){if(STATIC){showQuota();if(DATA)render(true);retur
   const cur=$('month').value;[...$('month').options].forEach(o=>{const base=o.textContent.replace(' ✓','');o.textContent=base+(ST.cached.includes(o.value)?' ✓':'')});$('month').value=cur;showQuota();
   if(DATA)render(true)}
 function render(metaOnly){
-  if(!DATA)return;
+  showHead();if(!DATA)return;
   const q=$('q').value.trim().toLowerCase(),sf=$('shorts').value,so=$('sort').value;
   let a=DATA.items.map((x,i)=>({...x,rank:i+1}));
   if(sf==='no')a=a.filter(x=>!x.short);if(sf==='only')a=a.filter(x=>x.short);
   if(q)a=a.filter(x=>(x.title+x.channel).toLowerCase().includes(q));
   const k={views:x=>-x.views,likes:x=>-(x.likes||0),comments:x=>-(x.comments||0),new:x=>-Date.parse(x.published),old:x=>Date.parse(x.published)}[so];
   a.sort((x,y)=>k(x)-k(y));
-  $('meta').innerHTML=`${DATA.demo?'<b>⚠ 샘플 데이터예요(실제 영상 아님).</b> ':''}${DATA.partial?'<b>⚠ 사용량이 중간에 끝나 일부만 가져왔어요. 초기화 뒤 다시 열면 이어서 채워요.</b> ':''}${a.length}개 표시 · ${STATIC?'자동 갱신':DATA.cached?'저장된 결과':'방금 가져옴'} (${new Date(DATA.fetchedAt).toLocaleString('ko-KR')})`;
+  $('meta').innerHTML=`${DATA.demo?'<span class="note">샘플 데이터예요(실제 영상 아님).</span>':''}${DATA.partial?'<span class="note">사용량이 중간에 끝나 일부만 가져왔어요. 초기화 뒤 다시 열면 이어서 채워요.</span>':''}${a.length}개 표시 · ${STATIC?'자동 갱신':DATA.cached?'저장된 결과':'방금 가져옴'}`;
   if(metaOnly)return;
-  $('list').innerHTML=a.length?a.map(x=>`<div class="item"><div class="rank">${x.rank}</div>
-   <a class="th" href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${x.thumb?`<img loading="lazy" src="${esc(x.thumb)}" alt="">`:''}<span class="badge">${x.short?'Shorts ':''}${dur(x.duration)}</span></a>
-   <div><a class="title" href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${esc(x.title)}</a>
-   <div class="sub">${esc(x.channel)} · ${x.published.slice(0,10)}</div>
-   <div class="stats"><span>👁 <b>${fmt(x.views)}</b></span><span>👍 ${fmt(x.likes)}</span><span>💬 ${fmt(x.comments)}</span><a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener" style="color:var(--btn);text-decoration:none">💬 댓글 분석 →</a></div></div></div>`).join(''):'<div class="empty">조건에 맞는 영상이 없어요.</div>';
+  $('list').innerHTML=a.length?`<div class="board"><div class="head"><span class="rank">순위</span><span></span><span>영상</span><span class="right">조회수</span><span class="right likes">좋아요</span></div>`+a.map(x=>`<div class="row"><span class="rank">${x.rank}</span>
+   <a class="tlink" href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${x.thumb?`<img class="thumb" loading="lazy" src="${esc(x.thumb)}" alt="">`:'<span class="thumb" style="width:64px;height:36px"></span>'}</a>
+   <div style="min-width:0"><div class="title"><a href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${esc(x.title)}</a></div>
+   <div class="sub">${x.short?'<span class="badge gray">Shorts</span>':'<span class="badge gray">롱폼</span>'} ${esc(x.channel)} · ${x.published.slice(0,10)} · ${dur(x.duration)} · 댓글 <span class="num">${fmt(x.comments)}</span> · <a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>
+   <span class="big">${fmt(x.views)}</span><span class="right num likes">${fmt(x.likes)}</span></div>`).join('')+'</div>':'<div class="empty">조건에 맞는 영상이 없어요.</div>';
 }
 ['shorts','sort'].forEach(i=>$(i).onchange=()=>render());$('q').oninput=()=>render();
 $('month').onchange=()=>load();$('genre').onchange=()=>load();
@@ -199,7 +270,7 @@ $('month').onchange=()=>load();$('genre').onchange=()=>load();
 $('list').addEventListener('click',e=>{const a=e.target.closest('[data-i]');if(!a||e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();openDetail(a.dataset.i)});
 function closeDetail(){$('modal').classList.remove('on');$('mcontent').innerHTML='';document.body.style.overflow=''}
 $('mx').onclick=closeDetail;$('modal').onclick=e=>{if(e.target.id==='modal')closeDetail()};document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail()});
-function descHtml(x){return x.desc===undefined?'<div class="sub">설명 불러오는 중...</div>':`${x.desc?`<div class="mdesc">${esc(x.desc)}${x.desc.length>=600?'…':''}</div>`:'<div class="sub">설명이 없어요.</div>'}${(x.tags||[]).length?`<div class="mtags">${x.tags.map(t=>`<span>#${esc(t)}</span>`).join('')}</div>`:''}`}
+function descHtml(x){return x.desc===undefined?'<div class="sub">설명 불러오는 중...</div>':`${x.desc?`<div class="mdesc">${esc(x.desc)}${x.desc.length>=600?'…':''}</div>`:'<div class="sub">설명이 없어요.</div>'}${(x.tags||[]).length?`<div class="mtags">${x.tags.map(t=>`<span class="badge gray">#${esc(t)}</span>`).join('')}</div>`:''}`}
 async function openDetail(id){
   const i=DATA.items.findIndex(z=>z.id===id);if(i<0)return;const x=DATA.items[i];
   const lr=x.likes!=null&&x.views?(x.likes/x.views*100).toFixed(1)+'%':'-';
@@ -207,7 +278,7 @@ async function openDetail(id){
    <div class="mbody"><h2>${esc(x.title)}</h2><div class="sub">${i+1}위 · ${esc(x.channel)} · ${x.published.slice(0,10)} · ${x.short?'Shorts ':''}${dur(x.duration)}</div>
    <div class="mstats"><div><b>${fmt(x.views)}</b><span>조회수</span></div><div><b>${fmt(x.likes)}</b><span>좋아요</span></div><div><b>${fmt(x.comments)}</b><span>댓글</span></div><div><b>${lr}</b><span>좋아요 비율</span></div></div>
    <div id="mdesc">${descHtml(x)}</div>
-   <div class="mbtns"><a class="primary" href="${esc(x.url)}" target="_blank" rel="noopener">YouTube에서 보기</a><a href="https://www.youtube.com/channel/${encodeURIComponent(x.channelId)}" target="_blank" rel="noopener">채널 보기</a><a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">💬 댓글 분석</a></div></div>`;
+   <div class="mbtns"><a class="btn primary" href="${esc(x.url)}" target="_blank" rel="noopener">YouTube에서 보기</a><a class="btn" href="https://www.youtube.com/channel/${encodeURIComponent(x.channelId)}" target="_blank" rel="noopener">채널 보기</a><a class="btn" href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>`;
   $('modal').classList.add('on');document.body.style.overflow='hidden';
   if(x.desc===undefined){try{// 예전에 저장된 목록엔 설명이 없어 1번(사용량 1) 가져옴
       if(STATIC)x.desc='';// 보기 전용: 예전 목록은 설명이 없음(다음 자동 갱신부터 채워짐)
