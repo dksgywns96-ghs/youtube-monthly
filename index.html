@@ -368,7 +368,7 @@ function showQuota(){const el=$('quota');if(!el||!ST)return;// 오른쪽 작은 
 const md=d=>`${d.getMonth()+1}/${d.getDate()}`,hm=d=>`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 function showHead(){// 머리말: 달 · 갱신 시각 · 다음 갱신
   const mo=$('month').value,t=mo?`${mo.slice(0,4)}년 ${+mo.slice(5)}월`:'';let u='';
-  if(STATIC&&MAN&&MAN.built){const b=new Date(MAN.built),n=new Date(b);n.setDate(n.getDate()+1);n.setHours(17,40,0,0);u=` · ${md(b)} ${hm(b)} 갱신 · 다음 갱신 ${md(n)} ${hm(n)}쯤`;
+  if(STATIC&&MAN&&MAN.built){const b=new Date(MAN.built),n=new Date(b);n.setUTCHours(0,0,0,0);if(n<=b)n.setUTCDate(n.getUTCDate()+1);u=` · ${md(b)} ${hm(b)} 갱신 · 다음 갱신 ${md(n)} ${hm(n)}쯤`;
     const q=MAN.quota;if(q&&q.used!=null)u+=` · 할당량 ${q.used.toLocaleString()} / ${(q.limit||9000).toLocaleString()} (${md(b)} ${hm(b)} 갱신 때)`}
   else if(DATA&&DATA.fetchedAt){const f=new Date(DATA.fetchedAt);u=` · ${md(f)} ${hm(f)} 가져옴`}
   $('hmeta').textContent=t+u}
@@ -442,9 +442,9 @@ async function unlock(){// 공개판 잠금: 다섯 사이트 공통 비밀번�
   await trendLock(async pw=>{CK=await deriveKey(pw);MAN=await dec('manifest');return true})}
 // 공개 사이트는 보기 전용: 매일 자동으로 미리 만들어 둔 목록만 보여줌(사이트에 API 키 없음)
 async function staticLoad(mo,region,gen){
-  if(!MAN.months.includes(mo)||!MAN.prebuilt.includes(gen))throw new Error('이 목록은 아직 준비되지 않았어요. 매일 오후 6시쯤 자동으로 채워져요.');
+  if(!MAN.months.includes(mo)||!MAN.prebuilt.includes(gen))throw new Error('이 목록은 아직 준비되지 않았어요. 매일 오전 9시쯤 자동으로 채워져요.');
   try{const d=await dec(`${mo}_${region}${gen==='0'?'':'_g'+gen}`);d.cached=true;return d}
-  catch(e){throw new Error('이 목록은 아직 준비되지 않았어요. 매일 오후 6시쯤 자동으로 채워져요.')}}
+  catch(e){throw new Error('이 목록은 아직 준비되지 않았어요. 매일 오전 9시쯤 자동으로 채워져요.')}}
 async function init(){
   try{const r=await fetch('api/status');if(!r.ok)throw 0;ST=await r.json()}
   catch(e){STATIC=true;await unlock();$('refresh').style.display='none';
