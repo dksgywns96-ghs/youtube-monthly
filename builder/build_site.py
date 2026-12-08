@@ -147,6 +147,52 @@ for mo, r, g in todo:
     if d.get("partial"):
         break
 
+# 4.5) 기획용 표시(2026-12-08 · 할당량 0 · 이미 받은 목록만 씀)
+#  gain: 하루 상승량(직전 공개 목록과 조회수 차이를 하루로 환산) · newIds: 직전 목록에 없던 영상(NEW)
+#  newCh: 지난달 같은 목록에 없던 채널(새 채널) · rbx: '로블록스 애니만' 거르기(ref_channels.py 와 같은 낱말 · 어린이용 채널 뺌)
+import re as _re
+RBX_RE = _re.compile(r"roblox|brookhaven|obby|bloxburg|blox|rbx|로블록스|ロブロックス|roblux|piggy|doors|adopt me", _re.I)
+try:
+    with open(S.REF_FILE, encoding="utf-8") as fh:
+        _refs = json.load(fh).get("channels", [])
+except (OSError, ValueError):
+    _refs = []
+REF_RBX = {c["id"] for c in _refs if c.get("id") and c.get("type") == "roblox" and not c.get("kids")}
+REF_KIDS = {c["id"] for c in _refs if c.get("id") and c.get("kids")}
+
+
+def _prev_month(mo):
+    y, m = map(int, mo.split("-"))
+    return f"{y - (m == 1)}-{(m - 2) % 12 + 1:02d}"
+
+
+def plan_marks(mo, r, g, d):
+    name = f"{mo}_{r}" + ("" if g == "0" else f"_g{g}") + ".json"
+    try:
+        with open(os.path.join(restored, name), encoding="utf-8") as fh:
+            prev = json.load(fh)
+    except (OSError, ValueError):
+        prev = None
+    if prev and prev.get("fetchedAt") and d.get("fetchedAt") and prev["fetchedAt"] < d["fetchedAt"]:
+        try:
+            hours = (datetime.fromisoformat(d["fetchedAt"]) - datetime.fromisoformat(prev["fetchedAt"])).total_seconds() / 3600
+        except ValueError:
+            hours = 0
+        pv = {x["id"]: x.get("views") or 0 for x in prev.get("items", [])}
+        if hours >= 6:
+            d["gain"] = {x["id"]: round((x["views"] - pv[x["id"]]) * 24 / hours) for x in d["items"] if x["id"] in pv}
+            d["gainHours"] = round(hours)
+        d["newIds"] = [x["id"] for x in d["items"] if x["id"] not in pv]
+    # 같은 목록을 다시 받지 않은 날은 직전 값(gain · newIds)을 그대로 둠
+    last = load_cache(_prev_month(mo), r, g)
+    if last and last.get("items"):
+        old = {x.get("channelId") for x in last["items"]}
+        d["newCh"] = sorted({x.get("channelId") for x in d["items"] if x.get("channelId") and x.get("channelId") not in old})
+    d["rbx"] = [x["id"] for x in d["items"] if x.get("channelId") not in REF_KIDS and (
+        x.get("channelId") in REF_RBX or RBX_RE.search(x.get("title", "") + " " + " ".join(x.get("tags") or [])))]
+    return d
+
+
 # 5) 원본 파일 만들기(캐시에 있는 이번 달·지난 N개월 전부)
 shutil.rmtree(plain, ignore_errors=True)
 os.makedirs(plain)
@@ -158,6 +204,7 @@ for mo in [cur] + past:
             if not d:
                 continue
             d.pop("cached", None)
+            d = plan_marks(mo, r, g, d)
             with open(os.path.join(plain, f"{mo}_{r}" + ("" if g == "0" else f"_g{g}") + ".json"), "w", encoding="utf-8") as fh:
                 json.dump(d, fh, ensure_ascii=False, separators=(",", ":"))
             if g == "0":
