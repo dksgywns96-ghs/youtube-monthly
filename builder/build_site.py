@@ -109,9 +109,32 @@ todo += [(cur, r, "anim") for r in S.REGIONS if cur_needs("anim", load_cache(cur
 todo += [(past[0], r, "anim") for r in S.REGIONS if past_needs(past[0], load_cache(past[0], r, "anim"))]
 todo += [(cur, r, "20") for r in S.REGIONS if cur_needs("20", load_cache(cur, r, "20"))]
 todo += [(past[0], r, "20") for r in S.REGIONS if past_needs(past[0], load_cache(past[0], r, "20"))]
+# 2.5) 더 지난 달(2026-12-08 · 총괄 지시 · 대시보드 '전체 기간(2024~)' 바탕)
+#  이번 달 · 지난달 다음 순서: ① 애니 · 게임 '전 세계'를 최근 달부터 2024-01 까지 거꾸로 ② 애니 · 게임 KR · US · JP
+#  ③ 나머지(2~6달 전 '전체' 다시 채우기 · IN · ID · MX 애니 · 게임). 6달보다 오래된 달은 애니 · 게임 4곳만 · 한 번 채우면 다시 받지 않음(끊긴 것만)
+DEEP_FROM = os.environ.get("YM_DEEP_FROM", "2024-01")
+deep, y, m = [], int(past[-1][:4]), int(past[-1][5:])
+while True:
+    m -= 1
+    if m == 0:
+        y, m = y - 1, 12
+    if f"{y}-{m:02d}" < DEEP_FROM:
+        break
+    deep.append(f"{y}-{m:02d}")
+
+
+def older_needs(mo, d):
+    if mo in deep:
+        return not d or d.get("partial") or not d.get("items")
+    return past_needs(mo, d)
+
+
+for r in ("ALL", "KR", "US", "JP"):
+    for mo in past[1:] + deep:
+        todo += [(mo, r, g) for g in ("anim", "20") if older_needs(mo, load_cache(mo, r, g))]
 for mo in past[1:]:
     for g in PREBUILT_GENRES:
-        todo += [(mo, r, g) for r in S.REGIONS if past_needs(mo, load_cache(mo, r, g))]
+        todo += [(mo, r, g) for r in S.REGIONS if (mo, r, g) not in todo and past_needs(mo, load_cache(mo, r, g))]
 print(f"가져올 목록 {len(todo)}개, 오늘 쓸 수 있는 양 {MAX_UNITS - S.quota_used()}")
 
 # 3) 검색 밖 후보를 먼저 한 번 가져옴(하루 한 번 · 오늘 '전체' 목록을 받을 달만)
@@ -241,7 +264,8 @@ print("놓침률 기록", len(done), "줄 · 검색 놓침(%)", [x["searchMiss"]
 shutil.rmtree(plain, ignore_errors=True)
 os.makedirs(plain)
 months = set()
-for mo in [cur] + past:
+deep_have = {}  # 되짚은 달: {달: ["ALL_ganim", ...]}
+for mo in [cur] + past + deep:
     for g in PREBUILT_GENRES:
         for r in S.REGIONS:
             d = load_cache(mo, r, g)
@@ -253,8 +277,12 @@ for mo in [cur] + past:
                 json.dump(d, fh, ensure_ascii=False, separators=(",", ":"))
             if g == "0":
                 months.add(mo)
+            elif mo in deep:
+                deep_have.setdefault(mo, []).append(f"{r}_g{g}")
 manifest = {"regions": S.REGIONS, "genres": {k: v for k, v in S.GENRES.items() if k in PREBUILT_GENRES},
             "prebuilt": PREBUILT_GENRES, "months": sorted(months, reverse=True), "built": now.isoformat(),
+            "deep": {"from": DEEP_FROM, "have": dict(sorted(deep_have.items(), reverse=True)),
+                     "want": len(deep) * 8, "done": sum(len(v) for v in deep_have.values())},
             "quota": {"day": S.quota_day(), "used": S.quota_used(), "limit": MAX_UNITS}}
 if MAX_UNITS == 0:  # 목록을 가져오지 않는 실행(기준채널_올리기)은 직전 자동 갱신의 사용량 · 시각을 그대로 둠
     try:
