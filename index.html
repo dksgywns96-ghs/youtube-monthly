@@ -246,6 +246,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 <a href="https://ghscontents.pages.dev/" data-sub="youtube/" class="on" title="YouTube: 이번 달 TOP · 지금 뜨는 것 · 우리 취향 계정">▶ YouTube</a>
 <a href="https://ghscontents.pages.dev/" data-sub="tiktok/" title="TikTok: 이번 달 TOP · 지금 뜨는 것 · 우리 취향 계정">♪ TikTok</a>
 <a href="https://ghscontents.pages.dev/" data-sub="instagram/" title="Instagram: 이번 달 TOP · 지금 뜨는 것 · 우리 취향 계정">◎ Instagram</a>
+<a href="https://ghscontents.pages.dev/" data-sub="china/" title="빌리빌리 · 도우인(중국): 이번 달 TOP · 지금 뜨는 것 · 우리 취향 계정">◆ 빌리·도우인</a>
 <a href="https://ghscontents.pages.dev/" data-sub="tools/" title="도구: 댓글 분석 · 유튜브 다운로더">🛠 도구</a>
 </nav>
 <script>
@@ -292,6 +293,7 @@ document.querySelectorAll(".sitenav a, a[data-alive]").forEach(a=>a.onclick=e=>{
     im.src=a.dataset.alive+"?t="+Date.now();return}
   go();
 });
+try{const on=document.querySelector(".sitenav a.on");on&&on.scrollIntoView({block:"nearest",inline:"center"})}catch(_){}
 })();
 </script>
 <!-- 공통 잠금(2026-12-07): 다섯 사이트가 같은 비밀번호 하나를 써요. 한 번 맞히면 이 브라우저에 기억(trendPw)하고,
