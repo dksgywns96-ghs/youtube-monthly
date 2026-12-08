@@ -121,12 +121,11 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 </head>
 <body>
 <nav class="sitenav">
-<a href="https://dksgywns96-ghs.github.io/youtube-monthly/" data-sub="monthly/" class="on">📺 월별 인기 영상</a>
-<a href="https://comment-analyzer-x6c3.onrender.com/" data-sub="comments/">💬 댓글 분석</a>
-<a href="https://ghscontents.pages.dev/" data-sub="" title="트렌드 대시보드 (첫 화면에서 공통 비밀번호 · 한 번 넣으면 다시 안 물어요)">📈 트렌드 대시보드</a>
-<a href="https://dksgywns96-ghs.github.io/trend-keyword-rank/" data-sub="keyword/">🔑 키워드 랭킹</a>
-<a href="https://macbook-pro.tail7096fd.ts.net/" title="유튜브 다운로더 (내 맥이 켜져 있어야 열려요 · 고정 주소)">⬇️ 유튜브 다운로더</a>
-<a href="https://macbook-pro.tail7096fd.ts.net:8443/" title="계정 추적 (내 맥이 켜져 있어야 열려요 · 고정 주소)">👤 계정 추적</a>
+<a href="https://ghscontents.pages.dev/" data-sub="home/" title="이번 주 요약 · 주간 기획 브리프 · 수집 상태">🏠 이번 주</a>
+<a href="https://ghscontents.pages.dev/" data-sub="youtube/" class="on" title="YouTube: 이번 달 TOP · 지금 뜨는 것 · 우리 취향 계정">▶ YouTube</a>
+<a href="https://ghscontents.pages.dev/" data-sub="tiktok/" title="TikTok: 이번 달 TOP · 지금 뜨는 것 · 우리 취향 계정">♪ TikTok</a>
+<a href="https://ghscontents.pages.dev/" data-sub="instagram/" title="Instagram: 이번 달 TOP · 지금 뜨는 것 · 우리 취향 계정">◎ Instagram</a>
+<a href="https://ghscontents.pages.dev/" data-sub="tools/" title="도구: 댓글 분석 · 유튜브 다운로더">🛠 도구</a>
 </nav>
 <script>
 (()=>{
@@ -148,8 +147,8 @@ if(HERE&&!me)set("dashUrl",HERE);
 const base=()=>{if(HERE)return HERE;const b=get("dashUrl").match(/^(https:\/\/[^\/]+\.pages\.dev\/[^\/#?]+\/)/);return b?b[1]:""};
 const target=a=>{const b=base();return b&&a.dataset.sub!==undefined?b+a.dataset.sub:""};
 document.querySelectorAll(".sitenav a").forEach(a=>{const t=target(a);if(t)a.href=t});
-const pass=()=>{const d={};for(const k in KEYS){const v=get(k);if(v)d[k]=v}return Object.keys(d).length?"#sn="+encodeURIComponent(JSON.stringify(d)):""};
-document.querySelectorAll(".sitenav a").forEach(a=>a.onclick=e=>{
+const pass=go=>{const d={};for(const k in KEYS){const v=get(k);if(v)d[k]=v}if(go)d.go=go;return Object.keys(d).length?"#sn="+encodeURIComponent(JSON.stringify(d)):""};
+document.querySelectorAll(".sitenav a, a[data-alive]").forEach(a=>a.onclick=e=>{
   if(a.classList.contains("on"))return;
   e.preventDefault();
   let u=target(a)||a.getAttribute("href");
@@ -163,7 +162,14 @@ document.querySelectorAll(".sitenav a").forEach(a=>a.onclick=e=>{
     }
   }
   u=u.replace(/#.*$/,"");
-  location.href=new URL(u,location.href).origin===location.origin||!TRUST(new URL(u,location.href).href)?u:u+pass();
+  const tgo=!target(a)&&a.dataset.sub?a.dataset.sub:"";
+  const go=()=>{location.href=new URL(u,location.href).origin===location.origin||!TRUST(new URL(u,location.href).href)?u:u+pass(tgo)};
+  // 메뉴 갱신 7(2026-12-08): 맥에서 도는 사이트는 누르기 전에 맥이 깨어 있는지 작은 그림(alive.gif)으로 확인해요(4초).
+  if(a.dataset.alive&&TRUST(a.dataset.alive)){const im=new Image();let done=false;
+    const end=ok=>{if(done)return;done=true;ok?go():alert("맥이 잠들어 있어서 지금은 열 수 없어요.\n맥을 깨우면(덮개 열기 · 전원 연결) 1분쯤 뒤에 다시 열려요.")};
+    im.onload=()=>end(true);im.onerror=()=>end(false);setTimeout(()=>end(false),4000);
+    im.src=a.dataset.alive+"?t="+Date.now();return}
+  go();
 });
 })();
 </script>
@@ -402,6 +408,31 @@ async function openDetail(id){
     }catch(e){x.desc=''}if($('mdesc')&&$('modal').classList.contains('on'))$('mdesc').innerHTML=descHtml(x)}}
 $('refresh').onclick=()=>{if(confirm('새로 가져올까요? 무료 사용량이 약 800(애니메이션은 400) 소모돼요.'))load(true)};
 init();
+</script>
+<script>
+// 주소 이사 안내(3단계 · 2026-12-08): github.io 판에서만 띄워요(묶은 주소 monthly/ 안에서는 안 띄움). 5초 뒤 새 주소로 가고, '여기 남기'를 누르면 이 화면을 그대로 써요.
+(()=>{if(location.hostname!=="dksgywns96-ghs.github.io")return;
+  const NEW="https://ghscontents.pages.dev/",KEYS=["dashUrl","dlUrl","trackUrl","trendPw"];
+  const get=k=>{try{return localStorage.getItem(k)||""}catch(_){return""}};
+  const url=()=>{const d={};KEYS.forEach(k=>{const v=get(k);if(v)d[k]=v});d.go="youtube/";return NEW+"#sn="+encodeURIComponent(JSON.stringify(d))};
+  const st=document.createElement("style");
+  st.textContent="html body.locked>div#movebox#movebox{display:flex!important}#movebox{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.35)}"
+   +"#movebox .note{width:min(440px,100%);padding:20px;font-size:14px;line-height:1.6;box-shadow:0 8px 30px rgba(0,0,0,.2)}"
+   +"#movebox h2{margin:0 0 8px;font-size:17px;color:var(--ink)}#movebox p{margin:0 0 6px;color:var(--ink)}"
+   +"#movebox .row2{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}#movebox .sub{font-size:12px;color:var(--sub)}#movebox a.stay{font-size:13px;color:var(--sub)}";
+  document.head.appendChild(st);
+  const b=document.createElement("div");b.id="movebox";b.setAttribute("role","dialog");b.setAttribute("aria-label","주소 이사 안내");
+  b.innerHTML='<div class="note"><h2>월별 인기 영상이 새 주소로 옮겼어요</h2>'
+   +'<p>이제 ghscontents.pages.dev 의 YouTube 탭 맨 위(이번 달 TOP 100)에서 봐요. 비밀번호는 같아요.</p>'
+   +'<p>나라 · 달 · 카테고리(애니메이션 · 게임 포함) 고르기는 전과 똑같아요.</p>'
+   +'<div class="row2"><a class="btn primary" id="movego" href="'+NEW+'">새 주소로 가기</a><a href="#" class="stay" id="movestay">여기 남기</a></div>'
+   +'<div class="sub" id="movecnt">5초 뒤 새 주소로 이동해요</div></div>';
+  document.body.appendChild(b);
+  let n=5;const go=()=>{location.href=url()};
+  const t=setInterval(()=>{n--;if(n<=0){clearInterval(t);go()}else b.querySelector("#movecnt").textContent=n+"초 뒤 새 주소로 이동해요"},1000);
+  b.querySelector("#movego").onclick=e=>{e.preventDefault();clearInterval(t);go()};
+  b.querySelector("#movestay").onclick=e=>{e.preventDefault();clearInterval(t);b.remove()};
+})();
 </script>
 </body>
 </html>
