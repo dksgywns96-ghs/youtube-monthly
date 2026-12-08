@@ -226,7 +226,10 @@ def trending(region):
                 return  # 그 나라에서 안 되는 분류 등은 건너뜀
             quota_add(1)
             for x in v.get("items", []):
-                out[x["id"]] = x.get("snippet", {}).get("publishedAt", "")
+                sn = x.get("snippet", {})
+                # [번호, 올린 시각, 분류, 애니 여부] · 분류 · 애니 여부로 게임 · 애니 탭에도 섞음(2026-12-08)
+                out[x["id"]] = [sn.get("publishedAt", ""), sn.get("categoryId", ""),
+                                1 if ANIM_RE.search(sn.get("title", "") + " " + " ".join(sn.get("tags") or [])) else 0]
             tok = v.get("nextPageToken")
             if not tok:
                 return
@@ -234,7 +237,7 @@ def trending(region):
     grab({}, TREND_PAGES)
     for c in TREND_CATS:
         grab({"videoCategoryId": c}, 1)
-    t[region] = [[k, p] for k, p in out.items()]
+    t[region] = [[k, *p] for k, p in out.items()]
     _extra_save(d)
     return t[region]
 
@@ -370,26 +373,39 @@ def ref_uploads(month):
     return vids
 
 
+def _trend_ok(row, genre):
+    """인기 급상승 한 줄([번호, 올린 시각, 분류, 애니 여부] · 옛 형식은 [번호, 올린 시각])이 이 탭에 맞나."""
+    cat = row[2] if len(row) > 2 else ""
+    anim = row[3] if len(row) > 3 else 0
+    return genre == "0" or (genre == "anim" and anim) or (genre == "20" and cat == "20" and not anim)
+
+
 def extra_candidates(month, region, genre="0"):
-    """검색 밖 후보: 인기 급상승(그 나라 · 전 세계는 여러 나라 합침) + 큰 채널 새 영상(전체 장르만)
-    + 기준 채널 새 영상(전체 · 애니메이션 · 나라 탭은 채널 나라가 같을 때만)."""
-    if not EXTRA or genre not in ("0", "anim"):
-        return []
+    """검색 밖 후보 {영상 번호: 처음 찾은 길}. 길: t = 인기 급상승 · r = 기준 채널 새 영상 · c = 큰 채널 새 영상.
+    - 인기 급상승(그 나라 · 전 세계는 여러 나라 합침): 모든 탭 · 모든 달(올린 날이 그 달인 것만 · 2026-12-08 게임 · 지난달 넓힘)
+    - 기준 채널 새 영상(전체 · 애니 · 나라 탭은 채널 나라가 같을 때만) · 큰 채널 새 영상(전체만): 이번 달 · 지난달만"""
+    if not EXTRA or genre not in ("0", "anim", "20"):
+        return {}
     now = datetime.now(KST)
     prev = (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
-    if month < prev:  # 급상승 · 최근 업로드는 이번 달과 지난달에만 쓸모 있음
-        return []
     lo, hi = month_range(month)
-    ids = []
+    out = {}
     try:
-        ids += [v for v, cc in ref_uploads(month).items() if region == "ALL" or cc == region]
-        if genre == "0":
-            for r in ([x for x in REGIONS if x != "ALL"] if region == "ALL" else [region]):
-                ids += [v for v, p in trending(r) if lo <= p < hi]
-            ids += [v for v, rs in channel_uploads(month).items() if region == "ALL" or region in rs]
+        for r in ([x for x in REGIONS if x != "ALL"] if region == "ALL" else [region]):
+            for row in trending(r):
+                if lo <= row[1] < hi and _trend_ok(row, genre):
+                    out.setdefault(row[0], "t")
+        if month >= prev and genre in ("0", "anim"):
+            for v, cc in ref_uploads(month).items():
+                if region == "ALL" or cc == region:
+                    out.setdefault(v, "r")
+            if genre == "0":
+                for v, rs in channel_uploads(month).items():
+                    if region == "ALL" or region in rs:
+                        out.setdefault(v, "c")
     except ApiError:
         pass  # 사용량이 끝나면 검색 결과만으로 만듦
-    return list(dict.fromkeys(ids))
+    return out
 
 
 def search_plan(month, old, now=None):
@@ -425,7 +441,9 @@ def plan_cost(month, genre, old):
     return len(wins) * (1 if genre in ("anim", "20") else 2) * 100 + 25
 
 
-def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full_at=None):
+def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full_at=None, via=None):
+    """via: 예전에 적어 둔 '처음 찾은 길'(s 검색 · t 인기 급상승 · r 기준 채널 · c 큰 채널 · p 예전 후보(길 모름))."""
+    via = dict(via or {})
     ids = []
     groups = term_groups(region)
     found = {}
@@ -456,10 +474,17 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
         ids += [v for v in got if v not in ids]
     n_search = len(ids)
     seen = set(ids)
-    extra = [v for v in extra_candidates(month, region, genre) if v not in seen] if not err else []
+    for v in ids:
+        via.setdefault(v, "s")
+    ex = extra_candidates(month, region, genre) if not err else {}
+    extra = [v for v in ex if v not in seen]
+    for v in extra:
+        via.setdefault(v, ex[v])
     ids += extra
     seen.update(extra)
-    ids += [p for p in pool if p not in seen]  # 예전에 찾은 후보도 다시 확인(검색 결과가 매번 달라 빠지는 것 방지)
+    ids += [p for p in pool if p not in seen]
+    for v in pool:
+        via.setdefault(v, "p")  # 예전에 찾은 후보도 다시 확인(검색 결과가 매번 달라 빠지는 것 방지)
     items = []
     if not ids and err:
         raise err
@@ -514,6 +539,8 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
                 "team": [z["id"] for z in items[:TOP_N] if z["channelId"] in TEAM_IDS()]} if EXTRA else {}),  # 그중 우리 팀 영상
             # 조회수 확인을 못 한 후보도 다음에 다시 확인하도록 남김
             "pool": [z["id"] for z in items[:300]] + ([v for v in ids if v not in checked] if err else []),
+            # 처음 찾은 길(후보 전부 · 다음 갱신에 이어 씀) · 놓침률 기록용(2026-12-08)
+            "via": {v: via[v] for v in [z["id"] for z in items[:300]] + ([v for v in ids if v not in checked] if err else []) if v in via},
             **({"partial": True} if err else {})}
 
 
@@ -563,7 +590,7 @@ def get_month(month, region, refresh=False, genre="0"):
         wins, full = search_plan(month, old) if EXTRA else (None, True)
         try:
             data = fetch_month(month, region, genre, pool, wins, full,
-                               old and (old.get("fullAt") or old.get("fetchedAt")))
+                               old and (old.get("fullAt") or old.get("fetchedAt")), (old or {}).get("via"))
         except ApiError as e:
             if getattr(e, "pool", None):
                 with open(side, "w", encoding="utf-8") as f:

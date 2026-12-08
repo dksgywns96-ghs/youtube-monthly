@@ -131,6 +131,7 @@ for mo in dict.fromkeys(mo for mo, r, g in todo if mo in (cur, past[0])):
         break
 
 # 4) 한도 안에서 가져오기
+done = []  # 오늘 새로 받은 목록(놓침률 기록용)
 for mo, r, g in todo:
     if S.quota_used() + S.plan_cost(mo, g, load_cache(mo, r, g)) > MAX_UNITS:
         print("오늘 쓸 양을 다 써서 여기서 멈춰요. 나머지는 다음 날 이어서 가져와요.")
@@ -144,6 +145,8 @@ for mo, r, g in todo:
             break
         continue
     print("OK" if not d.get("partial") else "일부만", mo, r, g, len(d["items"]), "· 검색 구간", d.get("searched"), "· 사용량", S.quota_used())
+    if not d.get("cached"):
+        done.append((mo, r, g, d))
     if d.get("partial"):
         break
 
@@ -188,10 +191,51 @@ def plan_marks(mo, r, g, d):
     if last and last.get("items"):
         old = {x.get("channelId") for x in last["items"]}
         d["newCh"] = sorted({x.get("channelId") for x in d["items"] if x.get("channelId") and x.get("channelId") not in old})
+    end = month_end(mo)  # 마감: 달이 끝난 뒤 3일째(한국시간 0시) 이후에 다시 읽은 조회수(2026-12-08)
+    if fetched(d) >= end + timedelta(days=2) and not d.get("partial"):
+        d["closed"] = True
     d["rbx"] = [x["id"] for x in d["items"] if x.get("channelId") not in REF_KIDS and (
         x.get("channelId") in REF_RBX or RBX_RE.search(x.get("title", "") + " " + " ".join(x.get("tags") or [])))]
     return d
 
+
+# 4.6) 놓침률 기록(2026-12-08 · 할당량 0 · 공개 저장소 data/miss_log.json · 숫자만, 영상 · 채널 이름 없음)
+#  via: TOP 100 이 처음 찾은 길별 개수(s 검색 · t 인기 급상승 · r 기준 채널 새 영상 · c 큰 채널 새 영상 · p 예전 후보(길 모름))
+#  searchMiss: 길을 아는 TOP 100 가운데 검색이 아닌 길로만 처음 들어온 비율(%) = 검색만 썼다면 놓쳤을 몫
+#  trend: 그날 인기 급상승에 있던 그 달 · 그 탭 영상 수 · trendInTop: 그중 TOP 100 에 든 수 · threshold: 100위 조회수
+#  known: 길을 아는 TOP 100 수(옛 목록은 p 가 많고, 모든 구간 검색을 몇 번 거치면 줄어요)
+LOG = os.path.join(out, "data", "miss_log.json")
+try:
+    with open(LOG, encoding="utf-8") as fh:
+        mlog = json.load(fh)
+except (OSError, ValueError):
+    mlog = {"about": "월별 인기 영상 놓침률 기록(build_site.py 4.6) · 숫자만", "rows": []}
+for mo, r, g, d in done:
+    items = d.get("items", [])
+    via = d.get("via") or {}
+    cnt = {}
+    for x in items:
+        k = via.get(x["id"], "p")
+        cnt[k] = cnt.get(k, 0) + 1
+    known = sum(v for k, v in cnt.items() if k != "p")
+    tr = {x["id"]: x["views"] for x in items}
+    th = items[-1]["views"] if len(items) >= S.TOP_N else 0
+    lo, hi = S.month_range(mo)
+    tids = set()
+    for rr in ([x for x in S.REGIONS if x != "ALL"] if r == "ALL" else [r]):
+        tids |= {row[0] for row in (S._extra_load().get("trend", {}).get(rr) or []) if lo <= row[1] < hi and S._trend_ok(row, g)}
+    mlog["rows"].append({
+        "at": d.get("fetchedAt", "")[:16], "list": f"{mo}_{r}" + ("" if g == "0" else f"_g{g}"),
+        "top": len(items), "via": cnt, "searchMiss": round(100 * (known - cnt.get("s", 0)) / known, 1) if known else None,
+        "known": known, "trend": len(tids), "trendInTop": len(tids & set(tr)),
+        "full": d.get("fullAt") == d.get("fetchedAt"), "partial": bool(d.get("partial")), "threshold": th})
+cut = (now - timedelta(days=90)).isoformat()[:10]
+mlog["rows"] = [x for x in mlog["rows"] if x.get("at", "") >= cut]
+mlog["updated"] = now.isoformat()[:16]
+os.makedirs(os.path.dirname(LOG), exist_ok=True)
+with open(LOG, "w", encoding="utf-8") as fh:
+    json.dump(mlog, fh, ensure_ascii=False, indent=0)
+print("놓침률 기록", len(done), "줄 · 검색 놓침(%)", [x["searchMiss"] for x in mlog["rows"][-len(done):]] if done else "-")
 
 # 5) 원본 파일 만들기(캐시에 있는 이번 달·지난 N개월 전부)
 shutil.rmtree(plain, ignore_errors=True)
