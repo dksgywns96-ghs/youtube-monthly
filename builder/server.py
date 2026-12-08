@@ -670,6 +670,12 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"hasKey": bool(read_key()), "quotaUsed": quota_used(), "quotaLimit": 10000,
                                     "regions": REGIONS, "genres": GENRES, "cached": cached_months(region if region in REGIONS else "ALL"),
                                     "thisMonth": datetime.now(KST).strftime("%Y-%m")})
+        if u.path == "/api/explain":  # 한국어 설명(맥이 만든 cache/explain_store.json · 사용량 0)
+            try:
+                with open(os.path.join(CACHE_DIR, "explain_store.json"), encoding="utf-8") as f:
+                    return self._send(200, json.load(f))
+            except (OSError, ValueError):
+                return self._send(200, {})
         if u.path == "/api/ranks":  # 다른 나라 동시 순위 배지용: 저장된 목록의 영상 번호만(새로 가져오지 않음 · 사용량 0)
             p = cache_path(q.get("month", ""), region, q.get("genre", "0"))
             if region not in REGIONS or not re.fullmatch(r"\d{4}-\d{2}", q.get("month", "")) or not os.path.exists(p):

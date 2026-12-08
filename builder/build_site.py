@@ -41,7 +41,7 @@ if not os.path.exists(S.REF_FILE) and os.path.exists(REF_PLAIN):
 print("기준 채널", len(S.ref_channels()), "곳")
 for f in glob.glob(os.path.join(restored, "*.json")):
     name = os.path.basename(f)[:-5]
-    if name in ("manifest", "ref_channels"):
+    if name in ("manifest", "ref_channels", "explain"):  # explain = 맥이 만드는 한국어 설명(explain_monthly.py)
         continue
     with open(f, encoding="utf-8") as fh:
         d = json.load(fh)

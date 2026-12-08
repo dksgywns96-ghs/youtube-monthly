@@ -122,6 +122,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .mbox .x{position:absolute;right:10px;top:10px;z-index:2;width:34px;padding:0}
 .mplayer{background:var(--ink);aspect-ratio:16/9}.mplayer.v{aspect-ratio:9/16;max-height:62vh;margin:0 auto}.mplayer iframe{width:100%;height:100%;border:0;display:block}
 .mbody{padding:14px 16px 18px}.mbody h2{font-size:17px;font-weight:600;line-height:1.4;margin:0 0 4px}
+.mexp{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);font-size:13px;line-height:1.6}.mexp .h{font-weight:600;font-size:13px;margin-bottom:4px}.mexp .h span{font-weight:400;font-size:12px;color:var(--muted);margin-left:6px}.mexp p{margin:0 0 2px}.mexp p b{font-weight:600;margin-right:6px}.mexp.none{color:var(--muted)}
 .mstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.mstats div{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:8px;text-align:center}.mstats b{display:block;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.mstats span{font-size:12px;color:var(--muted)}
 .mdesc{white-space:pre-wrap;word-break:break-word;background:var(--bg);border-radius:var(--radius);padding:10px 12px;font-size:13px;max-height:220px;overflow:auto;margin:8px 0}
 .mtags{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
@@ -527,15 +528,24 @@ $('list').addEventListener('click',e=>{const a=e.target.closest('[data-i]');if(!
 function closeDetail(){$('modal').classList.remove('on');$('mcontent').innerHTML='';document.body.style.overflow=''}
 $('mx').onclick=closeDetail;$('modal').onclick=e=>{if(e.target.id==='modal')closeDetail()};document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail()});
 function descHtml(x){return x.desc===undefined?'<div class="sub">설명 불러오는 중...</div>':`${x.desc?`<div class="mdesc">${esc(x.desc)}${x.desc.length>=600?'…':''}</div>`:'<div class="sub">설명이 없어요.</div>'}${(x.tags||[]).length?`<div class="mtags">${x.tags.map(t=>`<span class="badge gray">#${esc(t)}</span>`).join('')}</div>`:''}`}
+// 한국어 설명(2026-12-08): 맥이 매일 오전 claude 로 만들어 data/explain.enc 에 넣음(explain_monthly.py · 사용량 0). 영상을 보지 않고 제목 · 설명으로 쓴 것.
+let EXPL=null;
+async function loadExpl(){if(EXPL)return EXPL;try{EXPL=STATIC?await dec('explain'):await (await fetch('api/explain')).json()}catch(e){EXPL={}}return EXPL||(EXPL={})}
+function expHtml(x){const e=EXPL&&EXPL[x.id];
+  if(!EXPL)return'';if(!e)return'<div class="mexp none">한국어 설명은 매일 오전에 AI가 만들어요. 이 영상은 아직 없어요.</div>';
+  const r=(k,v)=>v?`<p><b>${k}</b>${esc(v)}</p>`:'';
+  return `<div class="mexp"><div class="h">한국어 설명<span>AI가 제목 · 설명을 보고 쓴 것이라 틀릴 수 있어요</span></div>${r('제목 뜻',e.ko)}${r('무엇',e.what)}${r('왜 뜨나',e.why)}${r('우리 팀에 쓸 점',e.use)}</div>`}
 async function openDetail(id){
   const i=DATA.items.findIndex(z=>z.id===id);if(i<0)return;const x=DATA.items[i];
   const lr=x.likes!=null&&x.views?(x.likes/x.views*100).toFixed(1)+'%':'-';
   $('mcontent').innerHTML=`<div class="mplayer${x.short?' v':''}"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(x.id)}" title="${esc(x.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
    <div class="mbody"><h2>${esc(x.title)}</h2><div class="sub">${i+1}위 · ${esc(x.channel)} · ${x.published.slice(0,10)} · ${x.short?'Shorts ':''}${dur(x.duration)}</div>
    <div class="mstats"><div><b>${fmt(x.views)}</b><span>조회수</span></div><div><b>${fmt(x.likes)}</b><span>좋아요</span></div><div><b>${fmt(x.comments)}</b><span>댓글</span></div><div><b>${lr}</b><span>좋아요 비율</span></div></div>
+   <div id="mexp" data-id="${esc(x.id)}">${expHtml(x)}</div>
    <div id="mdesc">${descHtml(x)}</div>
    <div class="mbtns"><a class="btn primary" href="${esc(x.url)}" target="_blank" rel="noopener">YouTube에서 보기</a><a class="btn" href="https://www.youtube.com/channel/${encodeURIComponent(x.channelId)}" target="_blank" rel="noopener">채널 보기</a><a class="btn" href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>`;
   $('modal').classList.add('on');document.body.style.overflow='hidden';
+  if(!EXPL)loadExpl().then(()=>{const m=$('mexp');if(m&&m.dataset.id===x.id&&$('modal').classList.contains('on'))m.innerHTML=expHtml(x)});
   if(x.desc===undefined){try{// 예전에 저장된 목록엔 설명이 없어 1번(사용량 1) 가져옴
       if(STATIC)x.desc='';// 보기 전용: 예전 목록은 설명이 없음(다음 자동 갱신부터 채워짐)
       else{const r=await (await fetch('api/video?id='+encodeURIComponent(x.id))).json();x.desc=r.desc??'';x.tags=r.tags||[];refreshStatus()}
