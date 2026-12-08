@@ -350,7 +350,7 @@ window.trendLock=async function(verify){
   <select id="month" title="월 선택"></select>
   <select id="genre" aria-label="카테고리" title="카테고리"></select>
   <select id="shorts" title="Shorts"><option value="all">Shorts 포함</option><option value="no">Shorts 제외</option><option value="only">Shorts만</option></select>
-  <select id="sort"><option value="views">조회수순</option><option value="likes">좋아요순</option><option value="comments">댓글순</option><option value="new">최신순</option><option value="old">오래된순</option><option value="gain">어제보다 많이 오른 순</option><option value="avg">올린 뒤 하루 평균 순</option></select>
+  <select id="sort"><option value="views">조회수순</option><option value="likes">좋아요순</option><option value="comments">댓글순</option><option value="new">최신순</option><option value="old">오래된순</option><option value="hour">시간당 높은 순</option></select>
   <input type="search" id="q" placeholder="제목·채널 검색">
   <button class="btn" id="refresh" title="저장된 결과를 버리고 새로 가져옵니다(사용량 약 800(애니메이션은 400) 소모)">새로고침</button>
 </div>
@@ -371,7 +371,17 @@ function showQuota(){const el=$('quota');if(!el||!ST)return;// 오른쪽 작은 
   el.title=`이 컴퓨터 앱에서 쓴 양이에요(추정치). 매일 자동 갱신과 같은 하루 한도 ${QL.toLocaleString()}을 나눠 써요. 새 달·탭 하나를 가져오면 약 800(애니메이션은 400) 소모. 매일 한국시간 오후 ${h}시 초기화.`;
   el.innerHTML=QOUT?`오늘 사용량 <span class="down">소진</span> · 오후 ${h}시 초기화`:`오늘 사용량 <span class="num">${used.toLocaleString()} / ${QL.toLocaleString()}</span> · 오후 ${h}시 초기화`}
 const md=d=>`${d.getMonth()+1}/${d.getDate()}`,hm=d=>`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-const perDay=x=>{const f=Date.parse(DATA.fetchedAt)||Date.now(),p=Date.parse(x.published)||f;return x.views/Math.max(1,(f-p)/864e5)};// 올린 뒤 하루 평균 조회수(읽은 시각 기준)
+// 시간당 조회수(공통 기준 '뜨는 속도 v2' · 2026-12-08): 지금 = 직전 갱신과의 차이(3~72시간 사이만) · 평균 = 누적 ÷ 올린 뒤 시간(최소 1)
+const ageH=x=>{const f=Date.parse(DATA.fetchedAt)||Date.now(),p=Date.parse(x.published);return isNaN(p)?null:Math.max(1,(f-p)/36e5)};
+const hourNow=x=>{const g=DATA.gain&&DATA.gain[x.id],h=DATA.gainHours||0;return g!=null&&g>=0&&h>=3&&h<=72?g/24:null};
+const hourAvg=x=>{const a=ageH(x);return a==null?null:x.views/a};
+const perHour=x=>hourNow(x)??hourAvg(x);
+function fireOf(x){// 같은 나이 칸(24시간 · 1~3일 · 3~7일 · 7~30일 · 30일 넘음) 가운데값 대비 · 3배 이상만
+  if(!DATA._fire){const bin=a=>a<24?0:a<72?1:a<168?2:a<720?3:4,g=[[],[],[],[],[]];
+    DATA.items.forEach(y=>{const v=perHour(y),a=ageH(y);if(v!=null&&a!=null&&y.views>=1000)g[bin(a)].push(v)});
+    const med=g.map(l=>{l.sort((p,q)=>p-q);return l.length>=5?l[l.length>>1]:null});
+    DATA._fire={};DATA.items.forEach(y=>{const v=perHour(y),a=ageH(y);if(v==null||a==null||y.views<1000)return;const m=med[bin(a)];if(m&&v/m>=3)DATA._fire[y.id]=v/m})}
+  return DATA._fire[x.id]}
 function fresh(){// 조회수 읽은 시각 · 자료 늦음 · 일부만 · 마감(2026-12-08)
   if(!DATA||!DATA.fetchedAt||DATA.demo)return'';const f=new Date(DATA.fetchedAt),h=Math.max(0,Math.round((Date.now()-f)/36e5));
   const ago=h<1?'방금':h<48?`${h}시간 전`:`${Math.round(h/24)}일 전`,mo=$('month').value,cur=mo===new Date(Date.now()+9*36e5).toISOString().slice(0,7);
@@ -522,15 +532,15 @@ function render(metaOnly){
   if(q)a=a.filter(x=>(x.title+x.channel).toLowerCase().includes(q));
   if(LEN)a=a.filter(LENS[LEN][1]);if(CAT)a=a.filter(x=>x.cat===CAT);if(RBX&&DATA.rbx)a=a.filter(x=>DATA.rbx.includes(x.id));
   renderChips();
-  const k={views:x=>-x.views,likes:x=>-(x.likes||0),comments:x=>-(x.comments||0),new:x=>-Date.parse(x.published),old:x=>Date.parse(x.published),gain:x=>-((DATA.gain||{})[x.id]??-1e15),avg:x=>-perDay(x)}[so];
+  const k={views:x=>-x.views,likes:x=>-(x.likes||0),comments:x=>-(x.comments||0),new:x=>-Date.parse(x.published),old:x=>Date.parse(x.published),hour:x=>x.views<1000?1e15:-(perHour(x)??-1)}[so];
   a.sort((x,y)=>k(x)-k(y));
-  $('meta').innerHTML=`${fresh()}${DATA.demo?'<span class="note">샘플 데이터예요(실제 영상 아님).</span>':''}${DATA.partial?'<span class="note">사용량이 중간에 끝나 일부만 가져왔어요. 초기화 뒤 다시 열면 이어서 채워요.</span>':''}<b>${summary()}</b><br>${so==='gain'&&!DATA.gain?'<span class="note">하루 상승량은 비교 기다림이에요. 다음 자동 갱신부터 어제와 비교해 보여 줘요.</span>':''}${a.length}개 표시 · ${STATIC?'자동 갱신':DATA.cached?'저장된 결과':'방금 가져옴'}${DATA.src?` · 후보 출처: 검색 ${DATA.src.search} · 인기 급상승·큰 채널 새 영상 ${DATA.src.extra} · 예전 후보 ${DATA.src.pool}`:''}`;
+  $('meta').innerHTML=`${fresh()}${DATA.demo?'<span class="note">샘플 데이터예요(실제 영상 아님).</span>':''}${DATA.partial?'<span class="note">사용량이 중간에 끝나 일부만 가져왔어요. 초기화 뒤 다시 열면 이어서 채워요.</span>':''}<b>${summary()}</b><br>${so==='hour'&&!DATA.items.some(x=>hourNow(x)!=null)?'<span class="note">지금 시간당은 다음 자동 갱신부터 어제와 비교해 보여 줘요. 그때까지는 평균 시간당(누적 ÷ 올린 뒤 시간)으로 줄 세워요.</span>':''}${a.length}개 표시 · ${STATIC?'자동 갱신':DATA.cached?'저장된 결과':'방금 가져옴'}${DATA.src?` · 후보 출처: 검색 ${DATA.src.search} · 인기 급상승·큰 채널 새 영상 ${DATA.src.extra} · 예전 후보 ${DATA.src.pool}`:''}`;
   if(metaOnly)return;
   $('list').innerHTML=a.length?`<div class="board"><div class="head"><span class="rank">순위</span><span></span><span>영상</span><span class="right">조회수</span><span class="right likes">좋아요</span></div>`+a.map(x=>`<div class="row"><span class="rank">${x.rank}</span>
    <a class="tlink" href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${x.thumb?`<img class="thumb lg${x.short?' v':''}" loading="lazy" src="${esc(x.thumb)}" alt="">`:`<span class="thumb lg${x.short?' v':''}"></span>`}</a>
    <div style="min-width:0"><div class="title"><a href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${esc(x.title)}</a></div>
-   <div class="sub">${DATA.newIds&&DATA.newIds.includes(x.id)?'<span class="badge new" title="직전 갱신 목록에 없던 영상">NEW</span> ':''}${DATA.newCh&&DATA.newCh.includes(x.channelId)?'<span class="badge new" title="지난달 같은 목록에 없던 채널">새 채널</span> ':''}${DATA.team&&DATA.team.includes(x.id)?'<span class="badge meme">우리 팀</span> ':''}${xrBadge(x.id)}${x.short?'<span class="badge gray">Shorts</span>':'<span class="badge gray">롱폼</span>'} ${esc(x.channel)} · ${x.published.slice(0,10)} · ${dur(x.duration)} · 댓글 <span class="num">${fmt(x.comments)}</span> · <a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>
-   <span class="big">${fmt(x.views)}${so==='avg'?`<span class="gain" title="올린 뒤 하루 평균 조회수(조회수 읽은 시각 기준)">하루 평균 ${fmt(Math.round(perDay(x)))}</span>`:DATA.gain&&DATA.gain[x.id]!=null?`<span class="gain" title="하루 상승량(직전 갱신과 비교 · ${DATA.gainHours||24}시간을 하루로 환산)">+${fmt(Math.max(0,DATA.gain[x.id]))}/일</span>`:''}</span><span class="right num likes">${fmt(x.likes)}</span></div>`).join('')+'</div>':'<div class="empty">조건에 맞는 영상이 없어요.</div>';
+   <div class="sub">${fireOf(x)?`<span class="badge warn" title="같은 나이 영상들의 시간당 가운데값보다 이만큼 빨라요">🔥 ${fireOf(x)>=10?Math.round(fireOf(x)):fireOf(x).toFixed(1)}배</span> `:''}${DATA.newIds&&DATA.newIds.includes(x.id)?'<span class="badge new" title="직전 갱신 목록에 없던 영상">NEW</span> ':''}${DATA.newCh&&DATA.newCh.includes(x.channelId)?'<span class="badge new" title="지난달 같은 목록에 없던 채널">새 채널</span> ':''}${DATA.team&&DATA.team.includes(x.id)?'<span class="badge meme">우리 팀</span> ':''}${xrBadge(x.id)}${x.short?'<span class="badge gray">Shorts</span>':'<span class="badge gray">롱폼</span>'} ${esc(x.channel)} · ${x.published.slice(0,10)} · ${dur(x.duration)} · 댓글 <span class="num">${fmt(x.comments)}</span> · <a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>
+   <span class="big">${fmt(x.views)}${hourNow(x)!=null?`<span class="gain" title="지금 시간당 조회수(직전 갱신과의 차이 ÷ ${DATA.gainHours}시간)"><b>시간당 ${fmt(Math.round(hourNow(x)))}</b></span>`:hourAvg(x)!=null?`<span class="gain" title="평균 시간당 조회수(누적 ÷ 올린 뒤 지난 시간)">시간당 ${fmt(Math.round(hourAvg(x)))} (평균)</span>`:''}</span><span class="right num likes">${fmt(x.likes)}</span></div>`).join('')+'</div>':'<div class="empty">조건에 맞는 영상이 없어요.</div>';
 }
 ['shorts','sort'].forEach(i=>$(i).onchange=()=>render());
 $('fchips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;if('len' in b.dataset)LEN=b.dataset.len;if('rbx' in b.dataset)RBX=!RBX;render()};
