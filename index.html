@@ -293,6 +293,7 @@ document.querySelectorAll(".sitenav a, a[data-alive]").forEach(a=>a.onclick=e=>{
     im.src=a.dataset.alive+"?t="+Date.now();return}
   go();
 });
+/* 메뉴 갱신 9: 좁은 화면에서 켜진 탭이 화면 밖에 있으면 보이게 옮김(디자인 최소안) */
 try{const on=document.querySelector(".sitenav a.on");on&&on.scrollIntoView({block:"nearest",inline:"center"})}catch(_){}
 })();
 </script>
