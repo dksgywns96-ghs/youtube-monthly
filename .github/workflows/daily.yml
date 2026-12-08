@@ -4,7 +4,7 @@
 name: daily-build
 on:
   schedule:
-    - cron: "0 0 * * *"   # UTC 00:00 = 한국 09:00 (2026-12-08 모든 탭 수집 시각 통일 · 전에는 17:40)
+    - cron: "50 23 * * *"   # UTC 23:50 = 한국 다음 날 08:50 (2026-12-08 모든 탭 수집 시각 통일 · 붐비는 정각 피함 · 전에는 17:40)
   workflow_dispatch:
 permissions:
   contents: write
