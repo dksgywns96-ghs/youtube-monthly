@@ -534,7 +534,7 @@ async function loadExpl(){if(EXPL)return EXPL;try{EXPL=STATIC?await dec('explain
 function expHtml(x){const e=EXPL&&EXPL[x.id];
   if(!EXPL)return'';if(!e)return'<div class="mexp none">한국어 설명은 매일 오전에 AI가 만들어요. 이 영상은 아직 없어요.</div>';
   const r=(k,v)=>v?`<p><b>${k}</b>${esc(v)}</p>`:'';
-  return `<div class="mexp"><div class="h">한국어 설명<span>AI가 제목 · 설명을 보고 쓴 것이라 틀릴 수 있어요</span></div>${r('제목 뜻',e.ko)}${r('무엇',e.what)}${r('왜 뜨나',e.why)}${r('우리 팀에 쓸 점',e.use)}</div>`}
+  return `<div class="mexp"><div class="h">한국어 설명<span>AI가 제목 · 설명을 보고 쓴 것이라 틀릴 수 있어요</span></div>${r('제목 뜻',e.ko)}${r('무엇',e.what)}${r('왜 뜨나',e.why)}</div>`}
 async function openDetail(id){
   const i=DATA.items.findIndex(z=>z.id===id);if(i<0)return;const x=DATA.items[i];
   const lr=x.likes!=null&&x.views?(x.likes/x.views*100).toFixed(1)+'%':'-';
