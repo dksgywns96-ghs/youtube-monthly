@@ -1,5 +1,241 @@
 {
 "about": "월별 인기 영상 놓침률 기록(build_site.py 4.6) · 숫자만",
-"rows": [],
-"updated": "2026-12-08T18:52"
+"rows": [
+{
+"at": "2026-12-09T00:55",
+"list": "2026-12_ALL",
+"top": 100,
+"via": {
+"t": 62,
+"c": 13,
+"s": 21,
+"p": 4
+},
+"searchMiss": 78.1,
+"known": 96,
+"trend": 3330,
+"trendInTop": 68,
+"full": true,
+"partial": false,
+"threshold": 30926917
+},
+{
+"at": "2026-12-09T00:55",
+"list": "2026-12_IN",
+"top": 100,
+"via": {
+"t": 50,
+"s": 9,
+"c": 27,
+"p": 14
+},
+"searchMiss": 89.5,
+"known": 86,
+"trend": 582,
+"trendInTop": 53,
+"full": false,
+"partial": false,
+"threshold": 27673118
+},
+{
+"at": "2026-12-09T00:55",
+"list": "2026-12_US",
+"top": 100,
+"via": {
+"t": 32,
+"c": 42,
+"s": 15,
+"p": 11
+},
+"searchMiss": 83.1,
+"known": 89,
+"trend": 605,
+"trendInTop": 33,
+"full": false,
+"partial": false,
+"threshold": 19231108
+},
+{
+"at": "2026-12-09T00:56",
+"list": "2026-12_ID",
+"top": 100,
+"via": {
+"c": 42,
+"t": 34,
+"s": 12,
+"p": 12
+},
+"searchMiss": 86.4,
+"known": 88,
+"trend": 555,
+"trendInTop": 34,
+"full": false,
+"partial": false,
+"threshold": 19508728
+},
+{
+"at": "2026-12-09T00:56",
+"list": "2026-12_MX",
+"top": 100,
+"via": {
+"t": 42,
+"c": 45,
+"s": 7,
+"p": 6
+},
+"searchMiss": 92.6,
+"known": 94,
+"trend": 597,
+"trendInTop": 43,
+"full": false,
+"partial": false,
+"threshold": 16562258
+},
+{
+"at": "2026-12-09T00:56",
+"list": "2026-12_JP",
+"top": 100,
+"via": {
+"c": 76,
+"t": 2,
+"s": 7,
+"p": 15
+},
+"searchMiss": 91.8,
+"known": 85,
+"trend": 596,
+"trendInTop": 2,
+"full": false,
+"partial": false,
+"threshold": 14205994
+},
+{
+"at": "2026-12-09T00:57",
+"list": "2026-12_KR",
+"top": 100,
+"via": {
+"c": 74,
+"p": 19,
+"s": 6,
+"t": 1
+},
+"searchMiss": 92.6,
+"known": 81,
+"trend": 567,
+"trendInTop": 1,
+"full": false,
+"partial": false,
+"threshold": 15279235
+},
+{
+"at": "2026-12-09T00:57",
+"list": "2026-11_ALL",
+"top": 100,
+"via": {
+"c": 40,
+"s": 46,
+"t": 9,
+"p": 5
+},
+"searchMiss": 51.6,
+"known": 95,
+"trend": 290,
+"trendInTop": 10,
+"full": true,
+"partial": false,
+"threshold": 51263252
+},
+{
+"at": "2026-12-09T00:58",
+"list": "2026-11_IN",
+"top": 100,
+"via": {
+"s": 61,
+"t": 6,
+"p": 8,
+"c": 25
+},
+"searchMiss": 33.7,
+"known": 92,
+"trend": 58,
+"trendInTop": 6,
+"full": true,
+"partial": false,
+"threshold": 60184470
+},
+{
+"at": "2026-12-09T00:58",
+"list": "2026-11_US",
+"top": 100,
+"via": {
+"s": 61,
+"c": 25,
+"t": 4,
+"p": 9,
+"r": 1
+},
+"searchMiss": 33.0,
+"known": 91,
+"trend": 53,
+"trendInTop": 5,
+"full": true,
+"partial": false,
+"threshold": 50126497
+},
+{
+"at": "2026-12-09T00:59",
+"list": "2026-11_ID",
+"top": 100,
+"via": {
+"s": 62,
+"c": 31,
+"t": 3,
+"p": 4
+},
+"searchMiss": 35.4,
+"known": 96,
+"trend": 59,
+"trendInTop": 6,
+"full": true,
+"partial": false,
+"threshold": 47965252
+},
+{
+"at": "2026-12-09T00:59",
+"list": "2026-11_MX",
+"top": 100,
+"via": {
+"s": 59,
+"c": 30,
+"t": 4,
+"p": 7
+},
+"searchMiss": 36.6,
+"known": 93,
+"trend": 47,
+"trendInTop": 5,
+"full": true,
+"partial": false,
+"threshold": 45085095
+},
+{
+"at": "2026-12-09T00:59",
+"list": "2026-11_JP",
+"top": 100,
+"via": {
+"c": 40,
+"s": 52,
+"p": 7,
+"t": 1
+},
+"searchMiss": 44.1,
+"known": 93,
+"trend": 41,
+"trendInTop": 1,
+"full": true,
+"partial": false,
+"threshold": 44714132
+}
+],
+"updated": "2026-12-09T09:45"
 }
