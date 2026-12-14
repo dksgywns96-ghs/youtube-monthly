@@ -474,6 +474,7 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
         ids += [v for v in got if v not in ids]
     n_search = len(ids)
     seen = set(ids)
+    s_hit = set(ids)  # 이번 검색이 찾은 영상(모든 구간 검색일 때만 놓침률에 씀)
     for v in ids:
         via.setdefault(v, "s")
     ex = extra_candidates(month, region, genre) if not err else {}
@@ -533,6 +534,8 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
     return {"month": month, "region": region, "genre": genre, "fetchedAt": now_iso,
             "fullAt": now_iso if full and not err else full_at,  # 모든 구간을 끝까지 검색한 때
             "searched": len(wins),  # 이번에 검색한 구간 수
+            # 모든 구간을 검색한 날만: TOP 100 가운데 이번 검색이 직접 찾은 수(놓침률 = 100 - 이 수 비율 · 2026-12-14)
+            **({"searchHit": sum(1 for z in items[:TOP_N] if z["id"] in s_hit)} if full and not err else {}),
             "items": items[:TOP_N],
             "src": {"search": n_search, "extra": len(extra), "pool": len(ids) - n_search - len(extra)},  # 후보 출처(개수)
             **({"ref": [z["id"] for z in items[:TOP_N] if z["channelId"] in REF_IDS()],  # Top 100 중 기준 채널 영상

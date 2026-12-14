@@ -249,7 +249,11 @@ for mo, r, g, d in done:
         tids |= {row[0] for row in (S._extra_load().get("trend", {}).get(rr) or []) if lo <= row[1] < hi and S._trend_ok(row, g)}
     mlog["rows"].append({
         "at": d.get("fetchedAt", "")[:16], "list": f"{mo}_{r}" + ("" if g == "0" else f"_g{g}"),
-        "top": len(items), "via": cnt, "searchMiss": round(100 * (known - cnt.get("s", 0)) / known, 1) if known else None,
+        # searchMiss(12/14 고침): 모든 구간 검색 날만 = TOP 100 중 이번 검색이 못 찾은 비율 · 짧은 검색 날은 None
+        #  (옛 계산은 12/8 전부터 있던 후보가 급상승 · 채널 길로 먼저 적혀 부풀었음 → viaMiss 로 남김)
+        "top": len(items), "via": cnt,
+        "searchMiss": round(100 - 100 * d["searchHit"] / len(items), 1) if items and "searchHit" in d else None,
+        "viaMiss": round(100 * (known - cnt.get("s", 0)) / known, 1) if known else None,
         "known": known, "trend": len(tids), "trendInTop": len(tids & set(tr)),
         "full": d.get("fullAt") == d.get("fetchedAt"), "partial": bool(d.get("partial")), "threshold": th})
 cut = (now - timedelta(days=90)).isoformat()[:10]
