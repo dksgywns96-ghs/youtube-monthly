@@ -41,10 +41,11 @@ if not os.path.exists(S.REF_FILE) and os.path.exists(REF_PLAIN):
 print("기준 채널", len(S.ref_channels()), "곳")
 try:  # 바깥 순위 큰 영상(맥 explain_monthly 가 암호화해 올림 · 2026-12-14) → '전 세계' 후보 길 o
     with open(os.path.join(restored, "outside.json"), encoding="utf-8") as fh:
-        S.OUTSIDE = json.load(fh).get("ids", [])
+        _o = json.load(fh)
+    S.OUTSIDE, S.OUTSIDE_REG = _o.get("ids", []), {k: v for k, v in (_o.get("regions") or {}).items() if k in S.REGIONS and k != "ALL"}
 except (OSError, ValueError):
-    S.OUTSIDE = []
-print("바깥 큰 영상 후보", len(S.OUTSIDE), "개")
+    S.OUTSIDE, S.OUTSIDE_REG = [], {}
+print("바깥 큰 영상 후보", len(S.OUTSIDE), "개 · 나라 탭", {k: len(v) for k, v in S.OUTSIDE_REG.items()})
 for f in glob.glob(os.path.join(restored, "*.json")):
     name = os.path.basename(f)[:-5]
     if name in ("manifest", "ref_channels", "explain", "outside"):  # outside = 맥이 만드는 바깥 큰 영상 후보  # explain = 맥이 만드는 한국어 설명(explain_monthly.py)

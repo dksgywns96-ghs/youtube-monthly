@@ -383,22 +383,25 @@ def _trend_ok(row, genre):
 
 
 OUTSIDE = []  # 바깥 순위 큰 영상 번호(build_site.py 가 채움 · 2026-12-14)
+OUTSIDE_REG = {}  # 나라 탭 후보 {KR: [번호…]}(chartslist 나라별 · 2026-12-14 총괄 승인)
 
 
-def outside_rows():
-    """바깥 큰 영상의 [번호, 올린 시각, 분류, 애니 여부]. 하루 한 번(50개당 1단위)."""
+def outside_rows(region="ALL"):
+    """바깥 큰 영상의 [번호, 올린 시각, 분류, 애니 여부]. 목록마다 하루 한 번(50개당 1단위)."""
+    src = OUTSIDE if region == "ALL" else OUTSIDE_REG.get(region, [])
+    key = "outside" if region == "ALL" else "outside_" + region
     d = _extra_load()
-    if "outside" in d or not OUTSIDE:
-        return d.get("outside", [])
+    if key in d or not src:
+        return d.get(key, [])
     rows = []
-    for i in range(0, len(OUTSIDE), 50):
-        v = yt_get("videos", {"part": "snippet", "id": ",".join(OUTSIDE[i:i + 50]), "maxResults": 50})
+    for i in range(0, len(src), 50):
+        v = yt_get("videos", {"part": "snippet", "id": ",".join(src[i:i + 50]), "maxResults": 50})
         quota_add(1)
         for x in v.get("items", []):
             sn = x.get("snippet", {})
             rows.append([x["id"], sn.get("publishedAt", ""), sn.get("categoryId", ""),
                          1 if ANIM_RE.search(sn.get("title", "") + " " + " ".join(sn.get("tags") or [])) else 0])
-    d["outside"] = rows
+    d[key] = rows
     _extra_save(d)
     return rows
 
@@ -423,8 +426,8 @@ def extra_candidates(month, region, genre="0"):
                 for row in trending(r):
                     if lo <= row[1] < hi and _trend_ok(row, genre):
                         out.setdefault(row[0], "x")
-        if region == "ALL":  # o = 바깥 순위(vosscore 등)에서 본 큰 영상 · 모든 달(검색이 못 찾는 롱폼 등 · 2026-12-14)
-            for row in outside_rows():
+        if True:  # o = 바깥 순위에서 본 큰 영상 · 모든 달(전 세계 = vosscore 등 · 나라 탭 = chartslist 그 나라 · 2026-12-14)
+            for row in outside_rows(region):
                 if lo <= row[1] < hi and _trend_ok(row, genre):
                     out.setdefault(row[0], "o")
         if month >= prev and genre in ("0", "anim"):
