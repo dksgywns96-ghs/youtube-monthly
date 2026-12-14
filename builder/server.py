@@ -310,13 +310,15 @@ def channel_uploads(month):
             continue
         try:
             with open(os.path.join(CACHE_DIR, fn), encoding="utf-8") as f:
-                items = json.load(f).get("items", [])
-        except (OSError, ValueError):
+                dd = json.load(f)
+            items, via = dd.get("items", []), dd.get("via") or {}
+        except (OSError, ValueError, AttributeError):
             continue
         for x in items:
             cid = x.get("channelId") or ""
             if cid.startswith("UC"):
-                cnt[cid] = cnt.get(cid, 0) + 1
+                # 검색이 못 찾고 바깥 순위(o) · 탭 밖 나라 급상승(x)으로만 건진 영상의 채널은 앞자리(+100 · 2026-12-14 · 사용량 그대로)
+                cnt[cid] = cnt.get(cid, 0) + (100 if via.get(x.get("id")) in ("o", "x") else 1)
                 regs.setdefault(cid, set()).add(reg)
     lo, hi = month_range(month)
     vids = {}
