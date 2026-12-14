@@ -39,9 +39,15 @@ REF_PLAIN = os.path.join(restored, "ref_channels.json")
 if not os.path.exists(S.REF_FILE) and os.path.exists(REF_PLAIN):
     S.REF_FILE = REF_PLAIN
 print("기준 채널", len(S.ref_channels()), "곳")
+try:  # 바깥 순위 큰 영상(맥 explain_monthly 가 암호화해 올림 · 2026-12-14) → '전 세계' 후보 길 o
+    with open(os.path.join(restored, "outside.json"), encoding="utf-8") as fh:
+        S.OUTSIDE = json.load(fh).get("ids", [])
+except (OSError, ValueError):
+    S.OUTSIDE = []
+print("바깥 큰 영상 후보", len(S.OUTSIDE), "개")
 for f in glob.glob(os.path.join(restored, "*.json")):
     name = os.path.basename(f)[:-5]
-    if name in ("manifest", "ref_channels", "explain"):  # explain = 맥이 만드는 한국어 설명(explain_monthly.py)
+    if name in ("manifest", "ref_channels", "explain", "outside"):  # outside = 맥이 만드는 바깥 큰 영상 후보  # explain = 맥이 만드는 한국어 설명(explain_monthly.py)
         continue
     with open(f, encoding="utf-8") as fh:
         d = json.load(fh)
@@ -129,6 +135,8 @@ def older_needs(mo, d):
     return past_needs(mo, d)
 
 
+# 2.4) 2~6달 전 '전 세계 · 전체' 를 먼저 새 형식(TOP 100 + 후보)으로(2026-12-14 · 총괄 지시 · 옛 형식 50개라 9월 1.14억 영상이 빠졌음) · 최근 달부터
+todo += [(mo, "ALL", "0") for mo in past[1:] if past_needs(mo, load_cache(mo, "ALL", "0"))]
 for r in ("ALL", "KR", "US", "JP"):
     for mo in past[1:] + deep:
         todo += [(mo, r, g) for g in ("anim", "20") if older_needs(mo, load_cache(mo, r, g))]

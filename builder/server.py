@@ -382,6 +382,27 @@ def _trend_ok(row, genre):
     return genre == "0" or (genre == "anim" and anim) or (genre == "20" and cat == "20" and not anim)
 
 
+OUTSIDE = []  # 바깥 순위 큰 영상 번호(build_site.py 가 채움 · 2026-12-14)
+
+
+def outside_rows():
+    """바깥 큰 영상의 [번호, 올린 시각, 분류, 애니 여부]. 하루 한 번(50개당 1단위)."""
+    d = _extra_load()
+    if "outside" in d or not OUTSIDE:
+        return d.get("outside", [])
+    rows = []
+    for i in range(0, len(OUTSIDE), 50):
+        v = yt_get("videos", {"part": "snippet", "id": ",".join(OUTSIDE[i:i + 50]), "maxResults": 50})
+        quota_add(1)
+        for x in v.get("items", []):
+            sn = x.get("snippet", {})
+            rows.append([x["id"], sn.get("publishedAt", ""), sn.get("categoryId", ""),
+                         1 if ANIM_RE.search(sn.get("title", "") + " " + " ".join(sn.get("tags") or [])) else 0])
+    d["outside"] = rows
+    _extra_save(d)
+    return rows
+
+
 def extra_candidates(month, region, genre="0"):
     """검색 밖 후보 {영상 번호: 처음 찾은 길}. 길: t = 인기 급상승 · r = 기준 채널 새 영상 · c = 큰 채널 새 영상.
     - 인기 급상승(그 나라 · 전 세계는 여러 나라 합침): 모든 탭 · 모든 달(올린 날이 그 달인 것만 · 2026-12-08 게임 · 지난달 넓힘)
@@ -402,6 +423,10 @@ def extra_candidates(month, region, genre="0"):
                 for row in trending(r):
                     if lo <= row[1] < hi and _trend_ok(row, genre):
                         out.setdefault(row[0], "x")
+        if region == "ALL":  # o = 바깥 순위(vosscore 등)에서 본 큰 영상 · 모든 달(검색이 못 찾는 롱폼 등 · 2026-12-14)
+            for row in outside_rows():
+                if lo <= row[1] < hi and _trend_ok(row, genre):
+                    out.setdefault(row[0], "o")
         if month >= prev and genre in ("0", "anim"):
             for v, cc in ref_uploads(month).items():
                 if region == "ALL" or cc == region:
@@ -449,7 +474,7 @@ def plan_cost(month, genre, old):
 
 
 def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full_at=None, via=None):
-    """via: 예전에 적어 둔 '처음 찾은 길'(s 검색 · t 인기 급상승 · r 기준 채널 · c 큰 채널 · p 예전 후보(길 모름))."""
+    """via: 예전에 적어 둔 '처음 찾은 길'(s 검색 · t 인기 급상승 · x 탭 밖 나라 급상승 · o 바깥 순위 · r 기준 채널 · c 큰 채널 · p 예전 후보(길 모름))."""
     via = dict(via or {})
     ids = []
     groups = term_groups(region)
