@@ -73,6 +73,8 @@ GENRES = {"0": "전체", "anim": "애니메이션", "10": "음악", "20": "게�
 # ---------- 검색 말고 다른 후보(2026-12-07 · 검색이 큰 영상을 놓치는 문제 보완) ----------
 # 공개판 빌드(build_site.py)만 켬. 내 컴퓨터 앱은 사용량을 아끼려고 끔.
 EXTRA = os.environ.get("YM_EXTRA") == "1"
+TREND_MORE = ["BR", "PH", "VN", "TH", "TR", "EG", "SA"]  # '전 세계' 목록에만 더 섞는 인기 급상승 나라(길 x · 나라당 약 17 · 2026-12-14 놓침 줄이기)
+POOL_N = 500  # 다음 갱신 때 조회수를 다시 확인할 후보 수(300 → 500 · 목록마다 videos.list +4 · 2026-12-14)
 TREND_CATS = ["1", "2", "10", "15", "17", "20", "22", "23", "24", "25", "26", "27", "28"]  # 안 되는 분류는 건너뜀
 TREND_PAGES = 4        # 인기 급상승 전체: 50개 x 4쪽 = 200개
 CHANNEL_MAX = 300      # 최근 목록에 자주 든 채널 수(업로드 목록 확인 · 1곳 1)
@@ -395,6 +397,11 @@ def extra_candidates(month, region, genre="0"):
             for row in trending(r):
                 if lo <= row[1] < hi and _trend_ok(row, genre):
                     out.setdefault(row[0], "t")
+        if region == "ALL":  # x = 7개 탭 밖 나라의 인기 급상승(이 길로만 들어온 TOP 100 = 더해서 건진 영상)
+            for r in TREND_MORE:
+                for row in trending(r):
+                    if lo <= row[1] < hi and _trend_ok(row, genre):
+                        out.setdefault(row[0], "x")
         if month >= prev and genre in ("0", "anim"):
             for v, cc in ref_uploads(month).items():
                 if region == "ALL" or cc == region:
@@ -541,9 +548,9 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
             **({"ref": [z["id"] for z in items[:TOP_N] if z["channelId"] in REF_IDS()],  # Top 100 중 기준 채널 영상
                 "team": [z["id"] for z in items[:TOP_N] if z["channelId"] in TEAM_IDS()]} if EXTRA else {}),  # 그중 우리 팀 영상
             # 조회수 확인을 못 한 후보도 다음에 다시 확인하도록 남김
-            "pool": [z["id"] for z in items[:300]] + ([v for v in ids if v not in checked] if err else []),
+            "pool": [z["id"] for z in items[:POOL_N]] + ([v for v in ids if v not in checked] if err else []),
             # 처음 찾은 길(후보 전부 · 다음 갱신에 이어 씀) · 놓침률 기록용(2026-12-08)
-            "via": {v: via[v] for v in [z["id"] for z in items[:300]] + ([v for v in ids if v not in checked] if err else []) if v in via},
+            "via": {v: via[v] for v in [z["id"] for z in items[:POOL_N]] + ([v for v in ids if v not in checked] if err else []) if v in via},
             **({"partial": True} if err else {})}
 
 
