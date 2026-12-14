@@ -98,7 +98,8 @@ def past_needs(mo, d):
     if not d or d.get("partial") or "pool" not in d:
         return True
     end = month_end(mo)
-    for k in (3, 7):  # 달이 끝난 뒤 k일째(한국시간 0시)
+    late = (14,) if d.get("region") == "ALL" and str(d.get("genre", "0")) == "0" else ()  # 전 세계 · 전체는 14일째 한 번 더(늦게 크는 롱폼 · 2026-12-14 총괄 승인 · 후보 조회수만 · 약 25단위)
+    for k in (3, 7) + late:  # 달이 끝난 뒤 k일째(한국시간 0시)
         due = end + timedelta(days=k - 1)
         if now >= due and fetched(d) < due:
             return True
