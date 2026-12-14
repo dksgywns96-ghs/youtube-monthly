@@ -166,7 +166,7 @@ for mo in dict.fromkeys(mo for mo, r, g in todo if mo in (cur, past[0])):
 # 4) 한도 안에서 가져오기
 done = []  # 오늘 새로 받은 목록(놓침률 기록용)
 for mo, r, g in todo:
-    if S.quota_used() + S.plan_cost(mo, g, load_cache(mo, r, g)) > MAX_UNITS:
+    if S.quota_used() + S.plan_cost(mo, g, load_cache(mo, r, g), r) > MAX_UNITS:
         print("오늘 쓸 양을 다 써서 여기서 멈춰요. 나머지는 다음 날 이어서 가져와요.")
         break
     try:

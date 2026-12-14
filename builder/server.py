@@ -30,6 +30,8 @@ PORT = int(os.environ.get("PORT", "8765"))
 KST = timezone(timedelta(hours=9))
 CURRENT_MONTH_TTL = 6 * 3600
 REGIONS = {"ALL": "전 세계", "IN": "인도", "US": "미국", "ID": "인도네시아", "MX": "멕시코", "JP": "일본", "KR": "한국"}
+WIDE_SLICES = 8  # 대조율 낮은 목록은 이번 달 모든 구간 검색을 8구간으로(2026-12-14 사용자 승인 · 총괄 전달 · 1단계)
+WIDE_LISTS = {("ALL", "0"), ("IN", "0"), ("US", "0"), ("ID", "0")}  # 단계적으로 늘림 · 공개판 빌드(EXTRA)에서만
 SLICES = 4  # 한 달을 4구간으로 나눠 구간마다 상위 50개를 모은 뒤 합쳐서 다시 순위를 매김(빠지는 영상을 줄이기 위해)
 # 애니메이션 검색어(2026-12-08 · 제목에 animation 이 없는 로블록스 애니 · 게임 캐릭터 2차 창작 애니도 잡게 넓힘)
 ANIM_Q = ("animation|cartoon|anime|애니메이션|애니|roblox animation|roblox story|roblox animated|roblox edit"
@@ -182,14 +184,15 @@ def parse_duration(iso):
     return d * 86400 + h * 3600 + mi * 60 + s
 
 
-def month_windows(month):
+def month_windows(month, slices=None):
     y, m = map(int, month.split("-"))
     start = datetime(y, m, 1, tzinfo=KST)
     end = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=KST)
     end = min(end, datetime.now(KST))  # 진행 중인 달: 아직 안 온 날짜로 검색하면 유튜브가 거부함 -> 지금까지만 나눔
     span = end - start
     fmt = lambda d: d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return [(fmt(start + span * i / SLICES), fmt(start + span * (i + 1) / SLICES)) for i in range(SLICES)]
+    n = slices or SLICES
+    return [(fmt(start + span * i / n), fmt(start + span * (i + 1) / n)) for i in range(n)]
 
 
 def _extra_load():
@@ -445,21 +448,23 @@ def extra_candidates(month, region, genre="0"):
     return out
 
 
-def search_plan(month, old, now=None):
+def search_plan(month, old, now=None, region=None, genre="0"):
     """이번에 검색할 구간과 '모든 구간 검색'인지 (구간 목록, full). 공개판 빌드에서만 씀.
     - 처음 · 끊김 · 옛 형식: 모든 구간
     - 이번 달: 모든 구간은 사흘마다, 그 사이에는 최근 7일만(나머지는 저장해 둔 후보의 조회수만 다시 확인)
     - 지난달 마무리: 저장해 둔 후보 조회수만 다시 확인 + 마지막으로 받은 뒤(하루 겹침) 달 끝까지 올라온 영상만 검색"""
     now = now or datetime.now(KST)
-    if not old or old.get("partial") or "pool" not in old:
-        return month_windows(month), True
     y, m = map(int, month.split("-"))
     start = datetime(y, m, 1, tzinfo=KST)
     end = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=KST)
+    wide = now < end and (region, str(genre)) in WIDE_LISTS  # 이번 달 · 대조율 낮은 목록만 8구간
+    sl = WIDE_SLICES if wide else None
+    if not old or old.get("partial") or "pool" not in old:
+        return month_windows(month, sl), True
     if now < end:
         full_at = _dt(old.get("fullAt") or old.get("fetchedAt"))
-        if not full_at or now - full_at >= timedelta(hours=FULL_EVERY_H):
-            return month_windows(month), True
+        if not full_at or now - full_at >= timedelta(hours=FULL_EVERY_H) or (wide and (old.get("fullSlices") or SLICES) < WIDE_SLICES):
+            return month_windows(month, sl), True
         a = max(start, now - timedelta(days=RECENT_DAYS))
         return ([(_fmt(a), _fmt(now))] if a < now else []), False
     f = _dt(old.get("fetchedAt"))
@@ -472,13 +477,13 @@ def search_plan(month, old, now=None):
     return [(_fmt(a + (end - a) * i / n), _fmt(a + (end - a) * (i + 1) / n)) for i in range(n)], False
 
 
-def plan_cost(month, genre, old):
+def plan_cost(month, genre, old, region=None):
     """목록 하나 가져올 때 대략 드는 사용량(검색 100씩 + 조회수 확인 여유 25)."""
-    wins = search_plan(month, old)[0] if EXTRA else month_windows(month)
+    wins = search_plan(month, old, region=region, genre=genre)[0] if EXTRA else month_windows(month)
     return len(wins) * (1 if genre in ("anim", "20") else 2) * 100 + 25
 
 
-def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full_at=None, via=None):
+def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full_at=None, via=None, full_slices=None):
     """via: 예전에 적어 둔 '처음 찾은 길'(s 검색 · t 인기 급상승 · x 탭 밖 나라 급상승 · o 바깥 순위 · r 기준 채널 · c 큰 채널 · p 예전 후보(길 모름))."""
     via = dict(via or {})
     ids = []
@@ -570,7 +575,8 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
     now_iso = datetime.now(timezone.utc).isoformat()
     return {"month": month, "region": region, "genre": genre, "fetchedAt": now_iso,
             "fullAt": now_iso if full and not err else full_at,  # 모든 구간을 끝까지 검색한 때
-            "searched": len(wins),  # 이번에 검색한 구간 수
+            "searched": len(wins),
+            "fullSlices": len(wins) if full and not err else full_slices,  # 마지막 '모든 구간' 검색의 구간 수(4 또는 8)  # 이번에 검색한 구간 수
             # 모든 구간을 검색한 날만: TOP 100 가운데 이번 검색이 직접 찾은 수(놓침률 = 100 - 이 수 비율 · 2026-12-14)
             **({"searchHit": sum(1 for z in items[:TOP_N] if z["id"] in s_hit)} if full and not err else {}),
             "items": items[:TOP_N],
@@ -627,10 +633,11 @@ def get_month(month, region, refresh=False, genre="0"):
                 pool += [v for v in json.load(f) if v not in pool]
         except (OSError, ValueError):
             pass
-        wins, full = search_plan(month, old) if EXTRA else (None, True)
+        wins, full = search_plan(month, old, region=region, genre=genre) if EXTRA else (None, True)
         try:
             data = fetch_month(month, region, genre, pool, wins, full,
-                               old and (old.get("fullAt") or old.get("fetchedAt")), (old or {}).get("via"))
+                               old and (old.get("fullAt") or old.get("fetchedAt")), (old or {}).get("via"),
+                               (old or {}).get("fullSlices"))
         except ApiError as e:
             if getattr(e, "pool", None):
                 with open(side, "w", encoding="utf-8") as f:
