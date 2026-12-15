@@ -274,25 +274,89 @@ with open(LOG, "w", encoding="utf-8") as fh:
     json.dump(mlog, fh, ensure_ascii=False, indent=0)
 print("놓침률 기록", len(done), "줄 · 검색 놓침(%)", [x["searchMiss"] for x in mlog["rows"][-len(done):]] if done else "-")
 
+# 4.5) 채널 구독자 수(2026-12-15 · 총괄 승인 · 대시보드 '숨은 아웃라이어 · N배' 배지용 · 전용 키 안)
+#  줄마다 subscribers(숨김 채널은 null) · subsAt(읽은 날). 이미 공개된 값은 다시 쓰고, 처음 보는 채널 +
+#  이번 달 · 지난달 목록의 채널 중 3일 지난 것만 channels.list(50곳당 1단위)로 읽음. 한도(MAX_UNITS)를 넘기면 거기서 멈춤.
+SUBS_REFRESH_D = 3
+
+
+def fill_subscribers(lists):
+    known = {}
+    for f in glob.glob(os.path.join(restored, "*.json")):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                its = json.load(fh).get("items", [])
+        except (OSError, ValueError, AttributeError):
+            continue
+        for it in its if isinstance(its, list) else []:
+            c, at = it.get("channelId"), it.get("subsAt")
+            if c and at and at > known.get(c, (None, ""))[1]:
+                known[c] = (it.get("subscribers"), at)
+    for _mo, d in lists:
+        for it in d.get("items", []):
+            c, at = it.get("channelId"), it.get("subsAt")
+            if c and at and at > known.get(c, (None, ""))[1]:
+                known[c] = (it.get("subscribers"), at)
+    today = now.strftime("%Y-%m-%d")
+    old_cut = (now - timedelta(days=SUBS_REFRESH_D)).strftime("%Y-%m-%d")
+    fresh = {it.get("channelId") for mo, d in lists if mo in (cur, past[0]) for it in d.get("items", [])}
+    need = []
+    for _mo, d in lists:
+        for it in d.get("items", []):
+            c = it.get("channelId")
+            if c and c not in need and (c not in known or (c in fresh and known[c][1] < old_cut)):
+                need.append(c)
+    need.sort(key=lambda c: (c in known, c not in fresh))  # 처음 보는 채널 → 이번 달·지난달 순
+    got = 0
+    for i in range(0, len(need), 50):
+        if S.quota_used() + 1 > MAX_UNITS:
+            break
+        part = need[i:i + 50]
+        try:
+            v = S.yt_get("channels", {"part": "statistics", "id": ",".join(part), "maxResults": 50})
+        except S.ApiError as e:
+            print("구독자 수 읽기 멈춤", e.code)
+            break
+        S.quota_add(1)
+        for x in v.get("items", []):
+            st = x.get("statistics", {})
+            known[x["id"]] = (None if st.get("hiddenSubscriberCount") else int(st.get("subscriberCount", 0)), today)
+            got += 1
+    filled = 0
+    for _mo, d in lists:
+        for it in d.get("items", []):
+            k = known.get(it.get("channelId"))
+            if k:
+                it["subscribers"], it["subsAt"] = k
+                filled += 1
+    print("구독자 수", f"새로 읽은 채널 {got}/{len(need)} · 값 있는 줄 {filled} · 사용량 {S.quota_used()}")
+
+
 # 5) 원본 파일 만들기(캐시에 있는 이번 달·지난 N개월 전부)
 shutil.rmtree(plain, ignore_errors=True)
 os.makedirs(plain)
 months = set()
 deep_have = {}  # 되짚은 달: {달: ["ALL_ganim", ...]}
+_lists = []
 for mo in [cur] + past + deep:
     for g in PREBUILT_GENRES:
         for r in S.REGIONS:
             d = load_cache(mo, r, g)
-            if not d:
-                continue
-            d.pop("cached", None)
-            d = plan_marks(mo, r, g, d)
-            with open(os.path.join(plain, f"{mo}_{r}" + ("" if g == "0" else f"_g{g}") + ".json"), "w", encoding="utf-8") as fh:
-                json.dump(d, fh, ensure_ascii=False, separators=(",", ":"))
-            if g == "0":
-                months.add(mo)
-            elif mo in deep:
-                deep_have.setdefault(mo, []).append(f"{r}_g{g}")
+            if d:
+                _lists.append((mo, r, g, d))
+try:
+    fill_subscribers([(mo, d) for mo, r, g, d in _lists])
+except Exception as e:  # 구독자 수가 실패해도 목록은 그대로 올림
+    print("구독자 수 건너뜀", type(e).__name__, str(e)[:120])
+for mo, r, g, d in _lists:
+    d.pop("cached", None)
+    d = plan_marks(mo, r, g, d)
+    with open(os.path.join(plain, f"{mo}_{r}" + ("" if g == "0" else f"_g{g}") + ".json"), "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, separators=(",", ":"))
+    if g == "0":
+        months.add(mo)
+    elif mo in deep:
+        deep_have.setdefault(mo, []).append(f"{r}_g{g}")
 manifest = {"regions": S.REGIONS, "genres": {k: v for k, v in S.GENRES.items() if k in PREBUILT_GENRES},
             "prebuilt": PREBUILT_GENRES, "months": sorted(months, reverse=True), "built": now.isoformat(),
             "deep": {"from": DEEP_FROM, "have": dict(sorted(deep_have.items(), reverse=True)),
