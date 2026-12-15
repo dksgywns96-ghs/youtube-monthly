@@ -293,16 +293,16 @@ def fill_subscribers(lists):
             if c and at and at > known.get(c, (None, ""))[1]:
                 known[c] = (it.get("subscribers"), at)
     for _mo, d in lists:
-        for it in d.get("items", []):
+        for it in d.get("items", []) + (d.get("recent") or []):
             c, at = it.get("channelId"), it.get("subsAt")
             if c and at and at > known.get(c, (None, ""))[1]:
                 known[c] = (it.get("subscribers"), at)
     today = now.strftime("%Y-%m-%d")
     old_cut = (now - timedelta(days=SUBS_REFRESH_D)).strftime("%Y-%m-%d")
-    fresh = {it.get("channelId") for mo, d in lists if mo in (cur, past[0]) for it in d.get("items", [])}
+    fresh = {it.get("channelId") for mo, d in lists if mo in (cur, past[0]) for it in d.get("items", []) + (d.get("recent") or [])}
     need = []
     for _mo, d in lists:
-        for it in d.get("items", []):
+        for it in d.get("items", []) + (d.get("recent") or []):
             c = it.get("channelId")
             if c and c not in need and (c not in known or (c in fresh and known[c][1] < old_cut)):
                 need.append(c)
@@ -324,7 +324,7 @@ def fill_subscribers(lists):
             got += 1
     filled = 0
     for _mo, d in lists:
-        for it in d.get("items", []):
+        for it in d.get("items", []) + (d.get("recent") or []):
             k = known.get(it.get("channelId"))
             if k:
                 it["subscribers"], it["subsAt"] = k

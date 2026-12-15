@@ -76,6 +76,7 @@ GENRES = {"0": "전체", "anim": "애니메이션", "10": "음악", "20": "게�
 # 공개판 빌드(build_site.py)만 켬. 내 컴퓨터 앱은 사용량을 아끼려고 끔.
 EXTRA = os.environ.get("YM_EXTRA") == "1"
 TREND_MORE = ["BR", "PH", "VN", "TH", "TR", "EG", "SA"]  # '전 세계' 목록에만 더 섞는 인기 급상승 나라(길 x · 나라당 약 17 · 2026-12-14 놓침 줄이기)
+RECENT_N = 50  # 이번 주 빠른 영상 칸(recent) 개수
 POOL_N = 500  # 다음 갱신 때 조회수를 다시 확인할 후보 수(300 → 500 · 목록마다 videos.list +4 · 2026-12-14)
 TREND_CATS = ["1", "2", "10", "15", "17", "20", "22", "23", "24", "25", "26", "27", "28"]  # 안 되는 분류는 건너뜀
 TREND_PAGES = 4        # 인기 급상승 전체: 50개 x 4쪽 = 200개
@@ -572,7 +573,20 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
         if not err:
             stats_add(found, [z["id"] for z in items[:TOP_N]])
     checked = {z["id"] for z in items}
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_utc = datetime.now(timezone.utc)
+    now_iso = now_utc.isoformat()
+    # 이번 주 빠른 영상(2026-12-15 · 총괄 일감 · 사용량 0): 이번에 조회수를 확인한 후보 전부 중 올린 지 7일 안 영상을
+    # 시간당 조회수(vph) 순으로 위 RECENT_N 개. TOP 100(이번 달 누적) 컷에 못 미치는 갓 올린 영상도 '이번 주' 화면에 나오게.
+    recent = []
+    for z in items:
+        pub = _dt(z.get("published"))
+        if pub and timedelta(0) < now_utc - pub <= timedelta(days=7):
+            h = max(1.0, (now_utc - pub).total_seconds() / 3600)
+            recent.append(dict(z, vph=round(z["views"] / h), ageH=round(h, 1)))
+    recent.sort(key=lambda z: -z["vph"])
+    recent = recent[:RECENT_N]
+    keep = [z["id"] for z in items[:POOL_N]]
+    keep += [z["id"] for z in recent if z["id"] not in set(keep)]  # 다음 갱신에도 다시 확인(시간당 값이 이어짐)
     return {"month": month, "region": region, "genre": genre, "fetchedAt": now_iso,
             "fullAt": now_iso if full and not err else full_at,  # 모든 구간을 끝까지 검색한 때
             "searched": len(wins),
@@ -580,13 +594,14 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
             # 모든 구간을 검색한 날만: TOP 100 가운데 이번 검색이 직접 찾은 수(놓침률 = 100 - 이 수 비율 · 2026-12-14)
             **({"searchHit": sum(1 for z in items[:TOP_N] if z["id"] in s_hit)} if full and not err else {}),
             "items": items[:TOP_N],
+            "recent": recent,  # 올린 지 7일 안 · 시간당 조회수 위 RECENT_N (items 와 같은 칸 + vph · ageH)
             "src": {"search": n_search, "extra": len(extra), "pool": len(ids) - n_search - len(extra)},  # 후보 출처(개수)
             **({"ref": [z["id"] for z in items[:TOP_N] if z["channelId"] in REF_IDS()],  # Top 100 중 기준 채널 영상
                 "team": [z["id"] for z in items[:TOP_N] if z["channelId"] in TEAM_IDS()]} if EXTRA else {}),  # 그중 우리 팀 영상
             # 조회수 확인을 못 한 후보도 다음에 다시 확인하도록 남김
-            "pool": [z["id"] for z in items[:POOL_N]] + ([v for v in ids if v not in checked] if err else []),
+            "pool": keep + ([v for v in ids if v not in checked] if err else []),
             # 처음 찾은 길(후보 전부 · 다음 갱신에 이어 씀) · 놓침률 기록용(2026-12-08)
-            "via": {v: via[v] for v in [z["id"] for z in items[:POOL_N]] + ([v for v in ids if v not in checked] if err else []) if v in via},
+            "via": {v: via[v] for v in keep + ([v for v in ids if v not in checked] if err else []) if v in via},
             **({"partial": True} if err else {})}
 
 
