@@ -23,7 +23,7 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
           SITE_DIR: ..
-          MAX_UNITS: "9000"
+          MAX_UNITS: "7000"  # 2026-12-15: 맥 '오늘' 수집(today_youtube.py · 하루 ≤2,400)과 같은 키라 합계 10,000 안
         run: python3 build_site.py 6
       - name: 올리기
         run: |
