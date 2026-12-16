@@ -199,6 +199,29 @@ def ad_suspect(it):
     return True
 
 
+def video_item(x):
+    """videos.list 한 줄 → 목록 줄(fetch_month · 빌드의 빈자리 채우기가 같이 씀)."""
+    vid = x["id"]
+    sn, st = x.get("snippet", {}), x.get("statistics", {})
+    th = sn.get("thumbnails", {})
+    thumb = (th.get("medium") or th.get("high") or th.get("default") or {}).get("url", "")
+    dur = parse_duration(x.get("contentDetails", {}).get("duration"))
+    pl = x.get("player", {})
+    vertical = int(pl.get("embedHeight") or 0) > int(pl.get("embedWidth") or 1)
+    return {
+        "id": vid, "title": sn.get("title", ""), "channel": sn.get("channelTitle", ""),
+        "channelId": sn.get("channelId", ""), "thumb": thumb,
+        "views": int(st.get("viewCount", 0)),
+        "likes": int(st["likeCount"]) if "likeCount" in st else None,
+        "comments": int(st["commentCount"]) if "commentCount" in st else None,
+        "published": sn.get("publishedAt", ""), "duration": dur,
+        "desc": (sn.get("description") or "")[:600], "tags": (sn.get("tags") or [])[:8],
+        "cat": sn.get("categoryId", ""),
+        "short": 0 < dur <= (180 if "embedHeight" in pl else 60) and (vertical if "embedHeight" in pl else True),
+        "url": f"https://www.youtube.com/watch?v={vid}",
+    }
+
+
 def drop_ads(items):
     """12/16 사용자 지시: 광고 추정 영상은 순위를 매기기 전에 뺌(우리 팀 영상은 빼지 않음). (남길 것, 뺀 것)."""
     team = TEAM_IDS()
@@ -583,23 +606,7 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
             sn, st = x.get("snippet", {}), x.get("statistics", {})
             if genre == "20" and ANIM_RE.search(sn.get("title", "") + " " + " ".join(sn.get("tags") or [])):
                 continue  # 게임 탭: 게임 캐릭터 애니는 빼고 플레이 · 트레일러 · 실황 중심
-            th = sn.get("thumbnails", {})
-            thumb = (th.get("medium") or th.get("high") or th.get("default") or {}).get("url", "")
-            dur = parse_duration(x.get("contentDetails", {}).get("duration"))
-            pl = x.get("player", {})
-            vertical = int(pl.get("embedHeight") or 0) > int(pl.get("embedWidth") or 1)
-            items.append({
-                "id": vid, "title": sn.get("title", ""), "channel": sn.get("channelTitle", ""),
-                "channelId": sn.get("channelId", ""), "thumb": thumb,
-                "views": int(st.get("viewCount", 0)),
-                "likes": int(st["likeCount"]) if "likeCount" in st else None,
-                "comments": int(st["commentCount"]) if "commentCount" in st else None,
-                "published": sn.get("publishedAt", ""), "duration": dur,
-                "desc": (sn.get("description") or "")[:600], "tags": (sn.get("tags") or [])[:8],
-                "cat": sn.get("categoryId", ""),
-                "short": 0 < dur <= (180 if "embedHeight" in pl else 60) and (vertical if "embedHeight" in pl else True),
-                "url": f"https://www.youtube.com/watch?v={vid}",
-            })
+            items.append(video_item(x))
         items.sort(key=lambda z: -z["views"])
         items, ads_out = drop_ads(items)  # 광고 추정은 순위 전에 빼고 다음 영상으로 채움
         if not err:

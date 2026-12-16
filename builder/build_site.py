@@ -10,7 +10,7 @@
 - 사용: SITE_PASSWORD=... [YOUTUBE_API_KEY=...] [MAX_UNITS=9000] [SITE_DIR=출력폴더] python3 build_site.py [개월수=6]
 """
 import glob, json, os, shutil, subprocess, sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 os.environ["YM_EXTRA"] = "1"  # 검색 밖 후보(인기 급상승 · 큰 채널 새 영상) 켜기
 import server as S
 
@@ -348,6 +348,53 @@ try:
     fill_subscribers([(mo, d) for mo, r, g, d in _lists])
 except Exception as e:  # 구독자 수가 실패해도 목록은 그대로 올림
     print("구독자 수 건너뜀", type(e).__name__, str(e)[:120])
+# 5.5) 광고를 뺀 지난 달 목록의 빈자리를 저장된 후보(pool)로 채움(12/16 총괄 승인 · 한 번만 · 합계 ≤50단위 · search.list 0)
+#  지난 달(이번 달 제외) 중 광고를 빼면 100개가 안 되는 목록만 · pool 에서 목록에 없는 후보 앞 50개를 videos.list 로 읽어 그 달에 올린 것만 더함.
+#  채운 목록은 d["adRefill"] 에 날짜를 적어 다시 하지 않음. 채운 영상도 아래에서 광고 기준(좋아요 숨김 · 0 = 모름)으로 거름.
+REFILL_MAX = 50
+
+
+def refill_ads(lists):
+    used = 0
+    done = []
+    for mo, r, g, d in lists:
+        if mo == cur or d.get("adRefill"):
+            continue
+        keep, out = S.drop_ads(d.get("items", []))
+        if not out or len(keep) >= S.TOP_N:
+            continue
+        have = {z["id"] for z in d.get("items", [])}
+        cand = [v for v in d.get("pool") or [] if v not in have][:50]
+        if not cand:
+            continue
+        if used + 1 > REFILL_MAX or S.quota_used() + 1 > MAX_UNITS:
+            break
+        try:
+            v = S.yt_get("videos", {"part": "snippet,statistics,contentDetails,player", "id": ",".join(cand), "maxWidth": "720"})
+        except S.ApiError as e:
+            print("빈자리 채우기 멈춤", e.code)
+            break
+        S.quota_add(1)
+        used += 1
+        add = []
+        for x in v.get("items", []):
+            sn = x.get("snippet", {})
+            if (sn.get("publishedAt") or "")[:7] != mo:
+                continue
+            if g == "20" and S.ANIM_RE.search(sn.get("title", "") + " " + " ".join(sn.get("tags") or [])):
+                continue
+            add.append(S.video_item(x))
+        add = S.drop_ads(add)[0]
+        d["items"] = sorted(d.get("items", []) + add, key=lambda z: -z["views"])
+        d["adRefill"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        done.append(f"{mo}_{r}_{g}+{len(add)}")
+    print("광고 빈자리 채우기", f"{used}단위", " ".join(done))
+
+
+try:
+    refill_ads(_lists)
+except Exception as e:  # 실패해도 목록은 그대로 올림
+    print("광고 빈자리 채우기 건너뜀", type(e).__name__, str(e)[:120])
 # 12/16 사용자 지시: 광고 추정은 처음부터 뺌(모든 달 · 나라 · 분류 · 우리 팀 제외 · API 0).
 # 빈자리: 새로 검색한 목록은 fetch_month 가 다음 영상으로 채움 · 옛 달 '전체(ALL)' 목록은 같은 달 · 분류 다른 나라 목록의 영상으로 채움.
 n_ad, short_lists = set(), []
