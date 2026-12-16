@@ -556,7 +556,7 @@ $('list').addEventListener('click',e=>{const a=e.target.closest('[data-i]');if(!
 // '광고 추정'(12/16 · 빌드가 순위 전에 뺌 · 그 전 자료는 같은 기준으로 여기서 계산해 뺌)
 const AD_KID=/kid|nursery|rhyme|baby|toddler|children|cocomelon|키즈|동요|어린이|anak|子ども|こども|童谣|أطفال|niños|infantil/i;
 function adOf(x){if(x.ad_suspect!==undefined)return x.ad_suspect;const v=x.views||0,l=x.likes;
-  if(v<1e6||l==null||l/v>=0.001)return false;
+  if(v<1e6||!l||l/v>=0.001)return false;
   if(String(x.cat)==='25'&&(!x.duration||/live|en vivo|24\/7|البث/i.test(x.title||'')))return false;
   if(!x.comments&&(AD_KID.test([x.title,x.channel,x.desc||'',(x.tags||[]).join(' ')].join(' '))||l/v>=0.0002))return false;return true}
 function closeDetail(){$('modal').classList.remove('on');$('mcontent').innerHTML='';document.body.style.overflow=''}

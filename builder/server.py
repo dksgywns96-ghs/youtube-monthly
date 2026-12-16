@@ -187,7 +187,7 @@ _AD_LIVE = re.compile(r"live|en vivo|24/7|البث", re.I)
 
 def ad_suspect(it):
     v, l = it.get("views") or 0, it.get("likes")
-    if v < AD_MIN_VIEWS or l is None or l / v >= AD_RATIO:
+    if v < AD_MIN_VIEWS or not l or l / v >= AD_RATIO:  # 좋아요 0 · 없음 = 숨김일 수 있어 모름(빼지 않음)
         return False
     title = it.get("title") or ""
     if str(it.get("cat")) == "25" and (not it.get("duration") or _AD_LIVE.search(title)):
