@@ -348,13 +348,36 @@ try:
     fill_subscribers([(mo, d) for mo, r, g, d in _lists])
 except Exception as e:  # 구독자 수가 실패해도 목록은 그대로 올림
     print("구독자 수 건너뜀", type(e).__name__, str(e)[:120])
-n_ad = set()
+# 12/16 사용자 지시: 광고 추정은 처음부터 뺌(모든 달 · 나라 · 분류 · 우리 팀 제외 · API 0).
+# 빈자리: 새로 검색한 목록은 fetch_month 가 다음 영상으로 채움 · 옛 달 '전체(ALL)' 목록은 같은 달 · 분류 다른 나라 목록의 영상으로 채움.
+n_ad, short_lists = set(), []
+_by_mg = {}
+for mo, r, g, d in _lists:
+    _by_mg.setdefault((mo, g), []).append((r, d))
 for mo, r, g, d in _lists:
     d.pop("cached", None)
-    for it in d.get("items", []):  # '광고 추정'(API 0 · 모든 달 되짚기 · 표시만)
-        it["ad_suspect"] = S.ad_suspect(it)
-        if it["ad_suspect"]:
-            n_ad.add(it["id"])
+    its, out = S.drop_ads(d.get("items", []))
+    n_ad.update(z["id"] for z in out)
+    if out:
+        d["adOut"] = list(dict.fromkeys((d.get("adOut") or []) + [z["id"] for z in out]))[:100]
+    if r == "ALL" and len(its) < S.TOP_N:
+        have = {z["id"] for z in its}
+        extra = {}
+        for r2, d2 in _by_mg.get((mo, g), []):
+            if r2 == "ALL":
+                continue
+            for z in d2.get("items", []):
+                if z["id"] not in have and (z["id"] not in extra or z["views"] > extra[z["id"]]["views"]):
+                    extra[z["id"]] = z
+        add = [z for z in sorted(extra.values(), key=lambda z: -z["views"]) if not S.drop_ads([z])[1]]
+        its = sorted(its + [dict(z) for z in add[:S.TOP_N - len(its)]], key=lambda z: -z["views"])
+    for it in its:
+        it["ad_suspect"] = False
+    d["items"] = its[:S.TOP_N]
+    if isinstance(d.get("recent"), list):
+        d["recent"] = S.drop_ads(d["recent"])[0]
+    if out and len(d["items"]) < S.TOP_N:
+        short_lists.append(f"{mo}_{r}_{g}:{len(d['items'])}")
     d = plan_marks(mo, r, g, d)
     with open(os.path.join(plain, f"{mo}_{r}" + ("" if g == "0" else f"_g{g}") + ".json"), "w", encoding="utf-8") as fh:
         json.dump(d, fh, ensure_ascii=False, separators=(",", ":"))
@@ -362,7 +385,7 @@ for mo, r, g, d in _lists:
         months.add(mo)
     elif mo in deep:
         deep_have.setdefault(mo, []).append(f"{r}_g{g}")
-print("광고 추정", len(n_ad), "개 영상")
+print("광고 추정 뺌", len(n_ad), "개 영상 · 100개 못 채운 목록", len(short_lists), " ".join(short_lists[:40]))
 manifest = {"regions": S.REGIONS, "genres": {k: v for k, v in S.GENRES.items() if k in PREBUILT_GENRES},
             "prebuilt": PREBUILT_GENRES, "months": sorted(months, reverse=True), "built": now.isoformat(),
             "deep": {"from": DEEP_FROM, "have": dict(sorted(deep_have.items(), reverse=True)),

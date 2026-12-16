@@ -199,6 +199,15 @@ def ad_suspect(it):
     return True
 
 
+def drop_ads(items):
+    """12/16 사용자 지시: 광고 추정 영상은 순위를 매기기 전에 뺌(우리 팀 영상은 빼지 않음). (남길 것, 뺀 것)."""
+    team = TEAM_IDS()
+    keep, out = [], []
+    for z in items:
+        (out if ad_suspect(z) and z.get("channelId") not in team else keep).append(z)
+    return keep, out
+
+
 def parse_duration(iso):
     m = re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", iso or "")
     if not m:
@@ -551,7 +560,7 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
     ids += [p for p in pool if p not in seen]
     for v in pool:
         via.setdefault(v, "p")  # 예전에 찾은 후보도 다시 확인(검색 결과가 매번 달라 빠지는 것 방지)
-    items = []
+    items, ads_out = [], []
     if not ids and err:
         raise err
     if ids:
@@ -592,6 +601,7 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
                 "url": f"https://www.youtube.com/watch?v={vid}",
             })
         items.sort(key=lambda z: -z["views"])
+        items, ads_out = drop_ads(items)  # 광고 추정은 순위 전에 빼고 다음 영상으로 채움
         if not err:
             stats_add(found, [z["id"] for z in items[:TOP_N]])
     checked = {z["id"] for z in items}
@@ -616,7 +626,8 @@ def fetch_month(month, region, genre="0", pool=(), windows=None, full=True, full
             # 모든 구간을 검색한 날만: TOP 100 가운데 이번 검색이 직접 찾은 수(놓침률 = 100 - 이 수 비율 · 2026-12-14)
             **({"searchHit": sum(1 for z in items[:TOP_N] if z["id"] in s_hit)} if full and not err else {}),
             "items": items[:TOP_N],
-            "recent": recent,  # 올린 지 7일 안 · 시간당 조회수 위 RECENT_N (items 와 같은 칸 + vph · ageH)
+            "recent": recent,
+            "adOut": [z["id"] for z in ads_out][:100],  # 뺀 광고 추정(원자료 기록 · 화면엔 안 나옴)  # 올린 지 7일 안 · 시간당 조회수 위 RECENT_N (items 와 같은 칸 + vph · ageH)
             "src": {"search": n_search, "extra": len(extra), "pool": len(ids) - n_search - len(extra)},  # 후보 출처(개수)
             **({"ref": [z["id"] for z in items[:TOP_N] if z["channelId"] in REF_IDS()],  # Top 100 중 기준 채널 영상
                 "team": [z["id"] for z in items[:TOP_N] if z["channelId"] in TEAM_IDS()]} if EXTRA else {}),  # 그중 우리 팀 영상
