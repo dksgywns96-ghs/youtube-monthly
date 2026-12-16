@@ -77,6 +77,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .badge.new,.badge.meme{background:var(--new-bg);color:var(--new)}
 .badge.warn{background:var(--warn-bg);color:var(--warn)}
 .badge.gray{background:var(--hover);color:var(--sub)}
+.badge.ad{cursor:help}.badge.ad .adt{display:none;font-weight:400}.badge.ad.open .adt{display:inline}
 .pdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
 .pdot.yt{background:var(--yt)} .pdot.tt{background:var(--tt)} .pdot.ig{background:var(--ig)}
 
@@ -540,7 +541,7 @@ function render(metaOnly){
   $('list').innerHTML=a.length?`<div class="board"><div class="head"><span class="rank">순위</span><span></span><span>영상</span><span class="right">조회수</span><span class="right likes">좋아요</span></div>`+a.map(x=>`<div class="row"><span class="rank">${x.rank}</span>
    <a class="tlink" href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${x.thumb?`<img class="thumb lg${x.short?' v':''}" loading="lazy" src="${esc(x.thumb)}" alt="">`:`<span class="thumb lg${x.short?' v':''}"></span>`}</a>
    <div style="min-width:0"><div class="title"><a href="${esc(x.url)}" target="_blank" rel="noopener" data-i="${esc(x.id)}">${esc(x.title)}</a></div>
-   <div class="sub">${fireOf(x)?`<span class="badge warn" title="같은 나이 영상들의 시간당 가운데값보다 이만큼 빨라요">🔥 ${fireOf(x)>=10?Math.round(fireOf(x)):fireOf(x).toFixed(1)}배</span> `:''}${DATA.newIds&&DATA.newIds.includes(x.id)?'<span class="badge new" title="직전 갱신 목록에 없던 영상">NEW</span> ':''}${DATA.newCh&&DATA.newCh.includes(x.channelId)?'<span class="badge new" title="지난달 같은 목록에 없던 채널">새 채널</span> ':''}${DATA.team&&DATA.team.includes(x.id)?'<span class="badge meme">우리 팀</span> ':''}${xrBadge(x.id)}${x.short?'<span class="badge gray">Shorts</span>':'<span class="badge gray">롱폼</span>'} ${esc(x.channel)} · ${x.published.slice(0,10)} · ${dur(x.duration)} · 댓글 <span class="num">${fmt(x.comments)}</span> · <a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>
+   <div class="sub">${fireOf(x)?`<span class="badge warn" title="같은 나이 영상들의 시간당 가운데값보다 이만큼 빨라요">🔥 ${fireOf(x)>=10?Math.round(fireOf(x)):fireOf(x).toFixed(1)}배</span> `:''}${DATA.newIds&&DATA.newIds.includes(x.id)?'<span class="badge new" title="직전 갱신 목록에 없던 영상">NEW</span> ':''}${DATA.newCh&&DATA.newCh.includes(x.channelId)?'<span class="badge new" title="지난달 같은 목록에 없던 채널">새 채널</span> ':''}${DATA.team&&DATA.team.includes(x.id)?'<span class="badge meme">우리 팀</span> ':''}${xrBadge(x.id)}${adBadge(x)}${x.short?'<span class="badge gray">Shorts</span>':'<span class="badge gray">롱폼</span>'} ${esc(x.channel)} · ${x.published.slice(0,10)} · ${dur(x.duration)} · 댓글 <span class="num">${fmt(x.comments)}</span> · <a href="https://comment-analyzer-x6c3.onrender.com/?url=${encodeURIComponent(x.url)}" target="_blank" rel="noopener">댓글 분석</a></div></div>
    <span class="big">${fmt(x.views)}${hourNow(x)!=null?`<span class="gain" title="지금 시간당 조회수(직전 갱신과의 차이 ÷ ${DATA.gainHours}시간)"><b>시간당 ${fmt(Math.round(hourNow(x)))}</b></span>`:hourAvg(x)!=null?`<span class="gain" title="평균 시간당 조회수(누적 ÷ 올린 뒤 지난 시간)">시간당 ${fmt(Math.round(hourAvg(x)))} (평균)</span>`:''}</span><span class="right num likes">${fmt(x.likes)}</span></div>`).join('')+'</div>':'<div class="empty">조건에 맞는 영상이 없어요.</div>';
 }
 ['shorts','sort'].forEach(i=>$(i).onchange=()=>render());
@@ -551,6 +552,13 @@ $('genre').onchange=e=>{const v=e.target.value,g=v[0]==='c'?'0':v.slice(2);CAT=v
   if(g!==GEN){GEN=g;load()}else render()};
 // ---------- 영상 상세 팝업 ----------
 $('list').addEventListener('click',e=>{const a=e.target.closest('[data-i]');if(!a||e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();openDetail(a.dataset.i)});
+// '광고 추정'(12/16 · 빌드가 ad_suspect 를 넣음 · 그 전 자료는 같은 기준으로 여기서 계산 · 순위에서 빼지 않고 표시만)
+const AD_KID=/kid|nursery|rhyme|baby|toddler|children|cocomelon|키즈|동요|어린이|anak|子ども|こども|童谣|أطفال|niños|infantil/i;
+function adOf(x){if(x.ad_suspect!==undefined)return x.ad_suspect;const v=x.views||0,l=x.likes;
+  if(v<1e6||l==null||l/v>=0.001)return false;
+  if(String(x.cat)==='25'&&(!x.duration||/live|en vivo|24\/7|البث/i.test(x.title||'')))return false;
+  if(!x.comments&&(AD_KID.test([x.title,x.channel,x.desc||'',(x.tags||[]).join(' ')].join(' '))||l/v>=0.0002))return false;return true}
+function adBadge(x){return adOf(x)?'<span class="badge gray ad" tabindex="0" role="button" title="좋아요가 조회수에 비해 아주 적어요(광고로 많이 틀었을 수 있어요)" onclick="event.preventDefault();event.stopPropagation();this.classList.toggle(\'open\')" onkeydown="if(event.key===\'Enter\'){event.stopPropagation();this.classList.toggle(\'open\')}">광고 추정<span class="adt"> · 좋아요가 조회수에 비해 아주 적어요</span></span> ':''}
 function closeDetail(){$('modal').classList.remove('on');$('mcontent').innerHTML='';document.body.style.overflow=''}
 $('mx').onclick=closeDetail;$('modal').onclick=e=>{if(e.target.id==='modal')closeDetail()};document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail()});
 function descHtml(x){return x.desc===undefined?'<div class="sub">설명 불러오는 중...</div>':`${x.desc?`<div class="mdesc">${esc(x.desc)}${x.desc.length>=600?'…':''}</div>`:'<div class="sub">설명이 없어요.</div>'}${(x.tags||[]).length?`<div class="mtags">${x.tags.map(t=>`<span class="badge gray">#${esc(t)}</span>`).join('')}</div>`:''}`}
@@ -563,9 +571,9 @@ function expHtml(x){const e=EXPL&&EXPL[x.id];
   return `<div class="mexp"><div class="h">한국어 설명<span>AI가 제목 · 설명을 보고 쓴 것이라 틀릴 수 있어요</span></div>${r('제목 뜻',e.ko)}${r('무엇',e.what)}${r('왜 뜨나',e.why)}</div>`}
 async function openDetail(id){
   const i=DATA.items.findIndex(z=>z.id===id);if(i<0)return;const x=DATA.items[i];
-  const lr=x.likes!=null&&x.views?(x.likes/x.views*100).toFixed(1)+'%':'-';
+  const lr=x.likes!=null&&x.views?(x.likes/x.views*100).toFixed(x.likes/x.views<0.001?3:1)+'%':'-';
   $('mcontent').innerHTML=`<div class="mplayer${x.short?' v':''}"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(x.id)}" title="${esc(x.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-   <div class="mbody"><h2>${esc(x.title)}</h2><div class="sub">${i+1}위 · ${esc(x.channel)} · ${x.published.slice(0,10)} · ${x.short?'Shorts ':''}${dur(x.duration)}</div>
+   <div class="mbody"><h2>${esc(x.title)}</h2><div class="sub">${adBadge(x)}${i+1}위 · ${esc(x.channel)} · ${x.published.slice(0,10)} · ${x.short?'Shorts ':''}${dur(x.duration)}</div>
    <div class="mstats"><div><b>${fmt(x.views)}</b><span>조회수</span></div><div><b>${fmt(x.likes)}</b><span>좋아요</span></div><div><b>${fmt(x.comments)}</b><span>댓글</span></div><div><b>${lr}</b><span>좋아요 비율</span></div></div>
    <div id="mexp" data-id="${esc(x.id)}">${expHtml(x)}</div>
    <div id="mdesc">${descHtml(x)}</div>

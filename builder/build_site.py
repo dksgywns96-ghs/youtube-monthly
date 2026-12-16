@@ -348,8 +348,13 @@ try:
     fill_subscribers([(mo, d) for mo, r, g, d in _lists])
 except Exception as e:  # 구독자 수가 실패해도 목록은 그대로 올림
     print("구독자 수 건너뜀", type(e).__name__, str(e)[:120])
+n_ad = set()
 for mo, r, g, d in _lists:
     d.pop("cached", None)
+    for it in d.get("items", []):  # '광고 추정'(API 0 · 모든 달 되짚기 · 표시만)
+        it["ad_suspect"] = S.ad_suspect(it)
+        if it["ad_suspect"]:
+            n_ad.add(it["id"])
     d = plan_marks(mo, r, g, d)
     with open(os.path.join(plain, f"{mo}_{r}" + ("" if g == "0" else f"_g{g}") + ".json"), "w", encoding="utf-8") as fh:
         json.dump(d, fh, ensure_ascii=False, separators=(",", ":"))
@@ -357,6 +362,7 @@ for mo, r, g, d in _lists:
         months.add(mo)
     elif mo in deep:
         deep_have.setdefault(mo, []).append(f"{r}_g{g}")
+print("광고 추정", len(n_ad), "개 영상")
 manifest = {"regions": S.REGIONS, "genres": {k: v for k, v in S.GENRES.items() if k in PREBUILT_GENRES},
             "prebuilt": PREBUILT_GENRES, "months": sorted(months, reverse=True), "built": now.isoformat(),
             "deep": {"from": DEEP_FROM, "have": dict(sorted(deep_have.items(), reverse=True)),

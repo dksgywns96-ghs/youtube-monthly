@@ -177,6 +177,28 @@ def month_range(month):
     return fmt(start), fmt(end)
 
 
+# 12/16 총괄 일감(사용자 승인): '광고 추정' = 조회수 100만 이상 · 좋아요 ÷ 조회수 0.1% 미만(좋아요 숨김이면 안 붙임).
+# 12/16 지난 자료 8,450줄로 세어 봄: 잘못 붙는 아동용(댓글 막힘 + 아동 말 · 또는 댓글 막힘 + 비율 0.02% 이상) · 뉴스 생방송은 뺌. 순위에서 빼지 않고 표시만.
+AD_MIN_VIEWS = 1_000_000
+AD_RATIO = 0.001
+_AD_KID = re.compile(r"kid|nursery|rhyme|baby|toddler|children|cocomelon|키즈|동요|어린이|anak|子ども|こども|童谣|أطفال|niños|infantil", re.I)
+_AD_LIVE = re.compile(r"live|en vivo|24/7|البث", re.I)
+
+
+def ad_suspect(it):
+    v, l = it.get("views") or 0, it.get("likes")
+    if v < AD_MIN_VIEWS or l is None or l / v >= AD_RATIO:
+        return False
+    title = it.get("title") or ""
+    if str(it.get("cat")) == "25" and (not it.get("duration") or _AD_LIVE.search(title)):
+        return False
+    if not it.get("comments"):
+        text = " ".join([title, it.get("channel") or "", it.get("desc") or "", " ".join(it.get("tags") or [])])
+        if _AD_KID.search(text) or l / v >= 0.0002:
+            return False
+    return True
+
+
 def parse_duration(iso):
     m = re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", iso or "")
     if not m:
