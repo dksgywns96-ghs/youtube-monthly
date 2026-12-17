@@ -24,6 +24,7 @@ COST = {"0": 825, "anim": 425, "20": 425}  # 모든 구간을 검색할 때 대�
 EXTRA_COST = 600  # 하루 한 번: 인기 급상승 6개국(약 100) + 큰 채널 · 기준 채널 새 영상(RSS 먼저 · 안 되면 채널당 1) 여유 포함
 PREBUILT_GENRES = list(REFRESH_HOURS)
 out = os.path.abspath(os.environ.get("SITE_DIR") or os.path.join(S.BASE, "site"))
+OUT_DIR = out  # 12/17: 아래 코드에서 out 이름이 덮여도 저장 위치는 바뀌지 않게(그날 빌드 실패 까닭)
 plain = os.path.join(S.BASE, "plain", "data")  # 암호화 전 원본(공개 안 됨)
 def node(*a):
     if subprocess.run(["node", os.path.join(S.BASE, "encrypt_site.mjs"), *a]).returncode:
@@ -402,29 +403,32 @@ _by_mg = {}
 for mo, r, g, d in _lists:
     _by_mg.setdefault((mo, g), []).append((r, d))
 for mo, r, g, d in _lists:
-    d.pop("cached", None)
-    its, ad_out = S.drop_ads(d.get("items", []))
-    n_ad.update(z["id"] for z in ad_out)
-    if ad_out:
-        d["adOut"] = list(dict.fromkeys((d.get("adOut") or []) + [z["id"] for z in ad_out]))[:100]
-    if r == "ALL" and len(its) < S.TOP_N:
-        have = {z["id"] for z in its}
-        extra = {}
-        for r2, d2 in _by_mg.get((mo, g), []):
-            if r2 == "ALL":
-                continue
-            for z in d2.get("items", []):
-                if z["id"] not in have and (z["id"] not in extra or z["views"] > extra[z["id"]]["views"]):
-                    extra[z["id"]] = z
-        add = [z for z in sorted(extra.values(), key=lambda z: -z["views"]) if not S.drop_ads([z])[1]]
-        its = sorted(its + [dict(z) for z in add[:S.TOP_N - len(its)]], key=lambda z: -z["views"])
-    for it in its:
-        it["ad_suspect"] = False
-    d["items"] = its[:S.TOP_N]
-    if isinstance(d.get("recent"), list):
-        d["recent"] = S.drop_ads(d["recent"])[0]
-    if ad_out and len(d["items"]) < S.TOP_N:
-        short_lists.append(f"{mo}_{r}_{g}:{len(d['items'])}")
+    try:  # 12/17 저장 전 점검: 광고 빼기에서 오류가 나도 그 목록은 원래대로 저장(새로 가져온 자료를 잃지 않음)
+        d.pop("cached", None)
+        its, ad_out = S.drop_ads(d.get("items", []))
+        n_ad.update(z["id"] for z in ad_out)
+        if ad_out:
+            d["adOut"] = list(dict.fromkeys((d.get("adOut") or []) + [z["id"] for z in ad_out]))[:100]
+        if r == "ALL" and len(its) < S.TOP_N:
+            have = {z["id"] for z in its}
+            extra = {}
+            for r2, d2 in _by_mg.get((mo, g), []):
+                if r2 == "ALL":
+                    continue
+                for z in d2.get("items", []):
+                    if z["id"] not in have and (z["id"] not in extra or z["views"] > extra[z["id"]]["views"]):
+                        extra[z["id"]] = z
+            add = [z for z in sorted(extra.values(), key=lambda z: -z["views"]) if not S.drop_ads([z])[1]]
+            its = sorted(its + [dict(z) for z in add[:S.TOP_N - len(its)]], key=lambda z: -z["views"])
+        for it in its:
+            it["ad_suspect"] = False
+        d["items"] = its[:S.TOP_N]
+        if isinstance(d.get("recent"), list):
+            d["recent"] = S.drop_ads(d["recent"])[0]
+        if ad_out and len(d["items"]) < S.TOP_N:
+            short_lists.append(f"{mo}_{r}_{g}:{len(d['items'])}")
+    except Exception as e:
+        print("광고 빼기 건너뜀", mo, r, g, type(e).__name__, str(e)[:120])
     d = plan_marks(mo, r, g, d)
     with open(os.path.join(plain, f"{mo}_{r}" + ("" if g == "0" else f"_g{g}") + ".json"), "w", encoding="utf-8") as fh:
         json.dump(d, fh, ensure_ascii=False, separators=(",", ":"))
@@ -451,6 +455,22 @@ if os.path.exists(S.REF_FILE):  # 기준 채널 목록은 암호화해서만 공
     shutil.copy(S.REF_FILE, os.path.join(plain, "ref_channels.json"))
 print("원본 준비 완료:", manifest["months"], "오늘 사용량", S.quota_used())
 
+# 5.9) 저장 전 점검(12/17): 저장 위치가 글자인지 · 원본 목록 수가 공개된 것보다 줄지 않았는지. 이상하면 올리지 않고 멈춤(공개된 목록 그대로).
+def _n_lists(d):
+    try:
+        return len([f for f in os.listdir(d) if f.endswith(".json") and f.split(".")[0] not in ("manifest", "ref_channels", "explain", "outside", "miss_log")])
+    except OSError:
+        return 0
+_bad = []
+if not isinstance(OUT_DIR, str) or not OUT_DIR:
+    _bad.append("저장 위치 이상")
+_np, _nr = _n_lists(plain), _n_lists(restored)
+if _np < _nr * 0.9:
+    _bad.append(f"목록 수 줄어듦 {_np} < 공개 {_nr}")
+print("저장 전 점검", "통과" if not _bad else "멈춤", f"목록 {_np} · 공개 {_nr}", " · ".join(_bad))
+if _bad:
+    sys.exit("멈췄어요: 저장 전 점검 실패 — 공개된 목록은 그대로예요.")
+out = OUT_DIR
 # 6) 암호화 + 페이지 파일
 node(plain, os.path.join(out, "data"))
 for f in ("index.html", "search_terms.json"):
