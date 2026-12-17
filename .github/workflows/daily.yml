@@ -6,6 +6,10 @@ on:
   schedule:
     - cron: "50 23 * * *"   # UTC 23:50 = 한국 다음 날 08:50 (2026-12-08 모든 탭 수집 시각 통일 · 붐비는 정각 피함 · 전에는 17:40)
   workflow_dispatch:
+    inputs:
+      max_units:
+        description: "오늘 쓸 API 양(0 = 저장된 목록만 다시 만들기 · 비용 0)"
+        default: "7000"
 permissions:
   contents: write
 concurrency:
@@ -23,7 +27,7 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
           SITE_DIR: ..
-          MAX_UNITS: "7000"  # 2026-12-15: 맥 '오늘' 수집(today_youtube.py · 하루 ≤2,400)과 같은 키라 합계 10,000 안
+          MAX_UNITS: ${{ github.event.inputs.max_units || '7000' }}  # 2026-12-15: 맥 '오늘' 수집(today_youtube.py · 하루 ≤2,400)과 같은 키라 합계 10,000 안
         run: python3 build_site.py 6
       - name: 올리기
         run: |

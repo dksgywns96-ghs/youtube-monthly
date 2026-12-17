@@ -360,8 +360,8 @@ def refill_ads(lists):
     for mo, r, g, d in lists:
         if mo == cur or d.get("adRefill"):
             continue
-        keep, out = S.drop_ads(d.get("items", []))
-        if not out or len(keep) >= S.TOP_N:
+        keep, ad_out = S.drop_ads(d.get("items", []))
+        if not ad_out or len(keep) >= S.TOP_N:
             continue
         have = {z["id"] for z in d.get("items", [])}
         cand = [v for v in d.get("pool") or [] if v not in have][:50]
@@ -403,10 +403,10 @@ for mo, r, g, d in _lists:
     _by_mg.setdefault((mo, g), []).append((r, d))
 for mo, r, g, d in _lists:
     d.pop("cached", None)
-    its, out = S.drop_ads(d.get("items", []))
-    n_ad.update(z["id"] for z in out)
-    if out:
-        d["adOut"] = list(dict.fromkeys((d.get("adOut") or []) + [z["id"] for z in out]))[:100]
+    its, ad_out = S.drop_ads(d.get("items", []))
+    n_ad.update(z["id"] for z in ad_out)
+    if ad_out:
+        d["adOut"] = list(dict.fromkeys((d.get("adOut") or []) + [z["id"] for z in ad_out]))[:100]
     if r == "ALL" and len(its) < S.TOP_N:
         have = {z["id"] for z in its}
         extra = {}
@@ -423,7 +423,7 @@ for mo, r, g, d in _lists:
     d["items"] = its[:S.TOP_N]
     if isinstance(d.get("recent"), list):
         d["recent"] = S.drop_ads(d["recent"])[0]
-    if out and len(d["items"]) < S.TOP_N:
+    if ad_out and len(d["items"]) < S.TOP_N:
         short_lists.append(f"{mo}_{r}_{g}:{len(d['items'])}")
     d = plan_marks(mo, r, g, d)
     with open(os.path.join(plain, f"{mo}_{r}" + ("" if g == "0" else f"_g{g}") + ".json"), "w", encoding="utf-8") as fh:
