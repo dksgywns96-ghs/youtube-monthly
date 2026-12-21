@@ -288,6 +288,8 @@ document.querySelectorAll(".sitenav a").forEach(a=>{const t=target(a);if(t)a.hre
 const pass=go=>{const d={};for(const k in KEYS){const v=get(k);if(v)d[k]=v}if(go)d.go=go;return Object.keys(d).length?"#sn="+encodeURIComponent(JSON.stringify(d)):""};
 document.querySelectorAll(".sitenav a, a[data-alive]").forEach(a=>a.onclick=e=>{
   if(a.classList.contains("on"))return;
+  const nt=e.metaKey||e.ctrlKey||e.shiftKey; /* 2026-12-21 사용자 지시: ⌘(맥) · Ctrl · Shift 를 누른 채 클릭하면 새 탭 · 새 창으로 열기 */
+  if(nt&&target(a))return; /* 묶은 주소 안 탭은 진짜 링크(a.href)가 있어서 브라우저에 맡겨요 */
   e.preventDefault();
   let u=target(a)||a.getAttribute("href");
   if(!target(a)&&a.classList.contains("savedlink")){
@@ -301,9 +303,9 @@ document.querySelectorAll(".sitenav a, a[data-alive]").forEach(a=>a.onclick=e=>{
   }
   u=u.replace(/#.*$/,"");
   const tgo=!target(a)&&a.dataset.sub?a.dataset.sub:"";
-  const go=()=>{location.href=new URL(u,location.href).origin===location.origin||!TRUST(new URL(u,location.href).href)?u:u+pass(tgo)};
+  const go=()=>{const to=new URL(u,location.href).origin===location.origin||!TRUST(new URL(u,location.href).href)?u:u+pass(tgo);nt?window.open(to,"_blank"):location.href=to};
   // 메뉴 갱신 7(2026-12-08): 맥에서 도는 사이트는 누르기 전에 맥이 깨어 있는지 작은 그림(alive.gif)으로 확인해요(4초).
-  if(a.dataset.alive&&TRUST(a.dataset.alive)){const im=new Image();let done=false;
+  if(!nt&&a.dataset.alive&&TRUST(a.dataset.alive)){const im=new Image();let done=false;
     const end=ok=>{if(done)return;done=true;ok?go():alert("맥이 잠들어 있어서 지금은 열 수 없어요.\n맥을 깨우면(덮개 열기 · 전원 연결) 1분쯤 뒤에 다시 열려요.")};
     im.onload=()=>end(true);im.onerror=()=>end(false);setTimeout(()=>end(false),4000);
     im.src=a.dataset.alive+"?t="+Date.now();return}
