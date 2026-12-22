@@ -146,6 +146,14 @@ for r in ("ALL", "KR", "US", "JP"):
 for mo in past[1:]:
     for g in PREBUILT_GENRES:
         todo += [(mo, r, g) for r in S.REGIONS if (mo, r, g) not in todo and past_needs(mo, load_cache(mo, r, g))]
+# 2.6) 12/22 총괄 일감(씨앗 dqCGNrQ6N_o · 9월 '전체' 옛 형식): 이번 달 목록이 매일 한도를 다 써서 2~6달 전 '전체' 옛 형식(후보 없음)이
+#  차례가 오지 않았어요(12/14부터 그대로). 하루 1개만 이번 달 '전체' 바로 뒤로 당겨요(약 825단위 · 이번 달 나라 목록 1개가 하루 늦어짐 · 한도는 그대로).
+_old = [(mo, "ALL", "0") for mo in past[1:] if "pool" not in (load_cache(mo, "ALL", "0") or {"pool": 1})]
+if _old and _old[0] in todo:
+    todo.remove(_old[0])
+    _at = todo.index((cur, "ALL", "0")) + 1 if (cur, "ALL", "0") in todo else 0
+    todo.insert(_at, _old[0])
+    print("옛 형식 '전체' 먼저 다시 만들기", _old[0][0], "· 남은 옛 형식", len(_old) - 1)
 print(f"가져올 목록 {len(todo)}개, 오늘 쓸 수 있는 양 {MAX_UNITS - S.quota_used()}")
 
 # 3) 검색 밖 후보를 먼저 한 번 가져옴(하루 한 번 · 오늘 '전체' 목록을 받을 달만)
