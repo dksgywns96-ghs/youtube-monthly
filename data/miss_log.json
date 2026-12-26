@@ -3384,7 +3384,157 @@
 "full": true,
 "partial": false,
 "threshold": 64160453
+},
+{
+"at": "2026-12-26T00:30",
+"list": "2026-12_ALL",
+"top": 100,
+"via": {
+"t": 60,
+"c": 15,
+"s": 14,
+"x": 5,
+"o": 3,
+"p": 3
+},
+"searchMiss": null,
+"viaMiss": 85.6,
+"known": 97,
+"trend": 3628,
+"trendInTop": 15,
+"full": false,
+"partial": false,
+"threshold": 84613966
+},
+{
+"at": "2026-12-26T00:30",
+"list": "2026-07_ALL",
+"top": 100,
+"via": {
+"p": 29,
+"s": 71
+},
+"searchMiss": 29.0,
+"viaMiss": 0.0,
+"known": 71,
+"trend": 0,
+"trendInTop": 0,
+"full": true,
+"partial": false,
+"threshold": 69407595
+},
+{
+"at": "2026-12-26T00:30",
+"list": "2026-12_IN",
+"top": 100,
+"via": {
+"t": 53,
+"c": 22,
+"s": 22,
+"p": 3
+},
+"searchMiss": null,
+"viaMiss": 77.3,
+"known": 97,
+"trend": 629,
+"trendInTop": 14,
+"full": false,
+"partial": false,
+"threshold": 75077671
+},
+{
+"at": "2026-12-26T00:31",
+"list": "2026-12_US",
+"top": 100,
+"via": {
+"t": 31,
+"c": 38,
+"s": 29,
+"p": 1,
+"o": 1
+},
+"searchMiss": null,
+"viaMiss": 70.7,
+"known": 99,
+"trend": 645,
+"trendInTop": 7,
+"full": false,
+"partial": false,
+"threshold": 64189885
+},
+{
+"at": "2026-12-26T00:32",
+"list": "2026-12_ID",
+"top": 100,
+"via": {
+"c": 28,
+"t": 47,
+"s": 25
+},
+"searchMiss": null,
+"viaMiss": 75.0,
+"known": 100,
+"trend": 614,
+"trendInTop": 10,
+"full": false,
+"partial": false,
+"threshold": 66093667
+},
+{
+"at": "2026-12-26T00:32",
+"list": "2026-12_MX",
+"top": 100,
+"via": {
+"t": 45,
+"c": 33,
+"s": 22
+},
+"searchMiss": 75.0,
+"viaMiss": 78.0,
+"known": 100,
+"trend": 631,
+"trendInTop": 8,
+"full": true,
+"partial": false,
+"threshold": 63384386
+},
+{
+"at": "2026-12-26T00:33",
+"list": "2026-12_JP",
+"top": 100,
+"via": {
+"c": 59,
+"s": 37,
+"t": 4
+},
+"searchMiss": 93.0,
+"viaMiss": 63.0,
+"known": 100,
+"trend": 640,
+"trendInTop": 1,
+"full": true,
+"partial": false,
+"threshold": 46437744
+},
+{
+"at": "2026-12-26T00:34",
+"list": "2026-12_KR",
+"top": 100,
+"via": {
+"c": 57,
+"t": 2,
+"s": 40,
+"p": 1
+},
+"searchMiss": 60.0,
+"viaMiss": 59.6,
+"known": 99,
+"trend": 620,
+"trendInTop": 1,
+"full": true,
+"partial": false,
+"threshold": 48591606
 }
 ],
-"updated": "2026-12-25T09:21"
+"updated": "2026-12-26T09:18"
 }
