@@ -3647,7 +3647,45 @@
 "full": false,
 "partial": false,
 "threshold": 64392695
+},
+{
+"at": "2026-12-28T00:36",
+"list": "2026-12_ALL",
+"top": 100,
+"via": {
+"t": 59,
+"c": 16,
+"s": 14,
+"x": 5,
+"o": 3,
+"p": 3
+},
+"searchMiss": null,
+"viaMiss": 85.6,
+"known": 97,
+"trend": 3634,
+"trendInTop": 13,
+"full": false,
+"partial": false,
+"threshold": 89371907
+},
+{
+"at": "2026-12-28T00:36",
+"list": "2026-12_IN",
+"top": 100,
+"via": {
+"t": 10,
+"s": 90
+},
+"searchMiss": null,
+"viaMiss": 10.0,
+"known": 100,
+"trend": 632,
+"trendInTop": 19,
+"full": false,
+"partial": true,
+"threshold": 4481487
 }
 ],
-"updated": "2026-12-27T09:14"
+"updated": "2026-12-28T09:19"
 }
